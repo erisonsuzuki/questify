@@ -1,0 +1,42 @@
+/* Questify 2.0 — Cozy Guild. Use on both light and dark screens. */
+:root {
+  --q-forest: #254E43;
+  --q-forest-deep: #183B34;
+  --q-moss: #536C4C;
+  --q-sage: #96B08E;
+  --q-parchment: #F7EED9;
+  --q-cream: #FFF9EE;
+  --q-background: #F9F5EA;
+  --q-teal: #6B9B98;
+  --q-gold: #E9A438;
+  --q-lavender: #A696B0;
+  --q-brown: #6B4F37;
+  --q-ink: #23392E;
+  --q-muted: #667568;
+  --q-border: #E4DED0;
+  --q-success: #367A58;
+  --q-warning: #A56E33;
+  --q-danger: #A45B51;
+  --q-night: #202940;
+  --q-white: #FFFFFF;
+  --q-radius-sm: 12px;
+  --q-radius-md: 18px;
+  --q-radius-lg: 24px;
+  --q-shadow-card: 0 8px 28px rgb(35 57 46 / .10);
+  --q-space-1: 4px;
+  --q-space-2: 8px;
+  --q-space-3: 12px;
+  --q-space-4: 16px;
+  --q-space-6: 24px;
+  --q-space-8: 32px;
+  --q-font-display: "Fraunces", Georgia, serif;
+  --q-font-ui: "Nunito", system-ui, sans-serif;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --q-background: #182821;
+  --q-cream: #20372D;
+  --q-ink: #F8F1E5;
+  --q-muted: #CBCCBE;
+  --q-border: #496052;
+}

@@ -39,7 +39,7 @@ class FoundationTest < ActionDispatch::IntegrationTest
     assert_equal 200, connection.response.status
   end
 
-  test "identity_request_prerequisites" do
+  test "owned_session_and_verified_account_are_available" do
     a = account("request-prerequisite@example.com")
     connection = client
     login(connection, a.email)
@@ -55,12 +55,9 @@ class FoundationTest < ActionDispatch::IntegrationTest
     assert_equal "guest", JSON.parse(guest.response.body).dig("user", "kind")
   end
 
-  test "harness_reports_intentional_mismatch" do
-    assert_equal 1, 1
-  end
-
   test "bootstrap_matches_contract_and_is_not_cached" do
     get "/v1/bootstrap"
+    assert_response :ok
     schema = JSON.parse(Rails.root.join("contracts/identity.schema.json").read)
     assert JSONSchemer.schema(schema).valid?(JSON.parse(response.body))
     assert_equal "no-store", response.headers["Cache-Control"]

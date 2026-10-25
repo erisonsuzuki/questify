@@ -1,15 +1,167 @@
 # Foundation execution evidence
 
-## Status: COMPLETE for the four approved repairs only; P03 paused
+## Status: P03.1–P03.4 locally verified; production/device gates remain open
 
 Scope: approved `local/plan/plan-foundation.md`, P01–P03 only. The complete
 3,365-line detailed plan and 279-line context pre-plan were read before writes.
 The four approved corrections pass functional verification and fresh repair/
 authentication review. P02 local task gates are restored, but the combined
 identity-limit checklist's production source-IP/proxy qualification remains open.
-The user limited this run to those fixes and explicitly paused P03. No whole
-acceptance criterion or production qualification is closed. Earlier blockers
-below are historical evidence, not current unresolved findings.
+The user reauthorized P03 on 2026-10-25 after the earlier fixes-only pause. All
+P03 task checkboxes are complete. No whole acceptance criterion or production
+qualification is closed. Earlier blockers below are historical evidence, not
+current unresolved findings.
+
+## Foundation audit and cleanup — 2026-10-25
+
+The user requested a P01–P03 completeness audit, removal of unnecessary files/
+tests and a Makefile for local UI/API use. This supersedes the earlier instruction
+to retain artificial harness fixtures after their completed RED/GREEN proof; it
+does not authorize later product phases or removal of reference material.
+
+Audit outcome: the planned local foundation implementation is present. P01 has
+pinned runtimes/dependency locks, real PostgreSQL/Solid Queue and working R/F/B/E
+runners; P02 has all planned routes, protected identity/session/token models,
+generic rate-limited endpoints, namespace sealing and the four repaired race/test
+boundaries; P03 has the official branded shell/assets/fonts/manifest, public-only
+worker/offline document, install fallback and pending-work handoff seam. The only
+unchecked plan checklist item combines implemented local limiter behavior with
+unqualified production source-IP/proxy trust. Real-device installation, browser/
+assistive-technology and hosting/mail/deployment qualification remain open, not
+missing local product implementations. Full account screens and P04+ remain out
+of scope. This audit is not an exhaustive security or coverage audit.
+
+Removed exactly seven obsolete/redundant files:
+
+- `bin/stage-scaffold`: one-time nonclobber transfer helper; scaffold is installed.
+- `frontend/src/harness.ts`: artificial literal compiler probe, no runtime consumer.
+- `frontend/src/test/harness.test.tsx`: synthetic heading/literal and generic
+  IndexedDB probe; actual namespace persistence tests remain.
+- `frontend/e2e/harness.spec.ts`: duplicate document smoke test; title/main checks
+  moved into the actual shell test in `foundation.spec.ts`.
+- `test/integration/harness_test.rb`: constant-only assertion.
+- `test/integration/identity_availability_test.rb`: bootstrap success/schema/no-store
+  coverage consolidated in `FoundationTest`, including explicit HTTP 200.
+- `test/models/foundation_prerequisite_test.rb`: temporary sequencing gate, now
+  exercised by real identity/session/token/limiter behavior.
+
+Also removed duplicate artificial constant/fixture assertions in retained
+foundation suites and renamed the positive request gate as a functional test.
+Preserved all auth/CSRF/ownership/reset/limiter and concurrency regressions, actual
+namespace/pending-work/PWA tests, durable queue probe/job, runtime files, schemas,
+licenses, Rails error pages and historical evidence. Reference assets and the
+approved plan were untouched during this cleanup; their historical file lists
+still describe execution-time harness artifacts rather than a permanent inventory.
+
+`Makefile` adds help, setup, prepare/build, dev, sequential full-stack test,
+individual API/frontend/browser tests, jobs and non-destructive stop commands.
+It exports host UID/GID and disallows parallel recipes within one make invocation
+to prevent shared test-database races. Separate invocations must still be kept
+serial. `README.md` documents the same-origin URL, rebuild workflow and boundaries.
+No dependency versions or production behavior changed in this cleanup.
+
+Verification: **`make test` passed 30 Rails tests / 255 assertions, 8 frontend
+tests, strict TypeScript/Vite build and 7 browser tests**, zero failures/errors.
+`make help` and `git diff --check` passed; source search found no dangling live
+references to removed harness symbols or the transfer helper. `make dev` prepared
+the development databases, built assets and booted Rails/Puma successfully.
+HTTP smoke checks against `localhost:3000` passed for `/`, its hashed JavaScript,
+`/v1/bootstrap` and `/up`; the document retained no-store. The app service was
+stopped after verification; a final status check showed it started again at
+18:09:11 UTC with restart policy `no` and zero restarts. That later-running
+instance was left untouched. The previously running database and its volumes were
+preserved. `make -n setup` passed; `make setup` was not executed and fresh empty-volume bootstrap was not
+qualified in this cleanup. No `bin/setup`, reset or setup-specific tests ran.
+
+Inline review: **Approved**, no open Critical/Important findings, risk Low for
+this cleanup/Makefile delta. Scope includes the seven deletions, test
+consolidation, Makefile/README and ADR/evidence updates, with the pre-existing
+uncommitted P03 output preserved. Reviewed at
+`5019d28f44209a8731640aeadd38e1e50a177a4f` plus working-tree changes; verification
+pass was in-context, not independent. The previous P03 review below remains
+historical evidence of that larger implementation. No commits or deployment.
+
+## P03 execution — 2026-10-25
+
+Baseline: clean working tree at `5019d28` (`feat: add Rails and React foundation`).
+The entire current 3,531-line foundation plan was read before implementation.
+Scope was P03.1–P03.4, preserving the P02 identity/concurrency repairs unchanged.
+
+### Task evidence
+
+| Task | Verification and actual outcome |
+|---|---|
+| P03.1 | Named browser RED: manifest link missing; exact Questify branding absent. After official asset/font/semantic-shell integration: both browser tests passed; F passed 4 tests; strict B passed. |
+| P03.2 | Worker extension RED: expected script HTTP 200, actual 404; iPhone guidance absent. After worker/helper integration: 3 browser tests passed, F passed 4 tests, strict B passed. |
+| P03.3 | F passed 10 tests; E passed 8 tests including the independent harness. Decoded all four manifest PNGs, checked scope/script URL, eight viewport widths, keyboard skip link, offline reload, unsupported-worker fallback, CSRF document/cache exclusion and real two-tab logout. |
+| P03.4 | F passed 11 tests. Pending-work adapter rejects logout before fetch, preserves generation and the exact unsealed namespace row; fixture cleanup is confined to its generated namespace. Existing guard passed GREEN-first, not manufactured RED. |
+
+The schema/namespace/cache regressions added in P03.3 passed GREEN-first against
+the preceding verified tasks; the named manifest/brand RED evidence was collected
+before those implementations. Browser bootstrap-cache inspection uses page fetch
+under service-worker control, not only Playwright's out-of-page request client.
+Online `/` is no-store and has a nonempty CSRF meta tag; cached offline HTML has
+none. Offline reload still displays the shell and data-preservation guidance.
+
+Final `docker compose run --rm app bin/verify all`: **34 Rails tests / 267
+assertions, zero failures/errors/skips; 11 frontend tests; strict TypeScript/Vite
+build; 8 Playwright tests**, all passing. Rails and browser database tests ran
+serially. `ruby -c app/controllers/shell_controller.rb`, publication-script
+`node --check`, and `git diff --check` passed. No dedicated linter is configured.
+Coverage percentage was not measured; these are named behavioral proofs, not a
+line/branch coverage claim.
+
+Byte comparisons passed for the copied official tokens, six icon files, and both
+font licenses. The installed Fontsource packages permit bundling/embedding under
+SIL OFL 1.1; full license and copyright notices are redistributed unchanged.
+Manifest changes are limited to the four `/app/icons/` paths. No design originals
+were modified. A generated contact sheet at
+`/tmp/opencode/questify-p03-mask-review.png` was visually inspected: both 192/512
+maskable sources remain recognizable at 48px with circular/squircle masks; no
+essential panda detail was visibly clipped. This is not installed-device proof.
+
+Repeated publication produced identical worker SHA-256
+`2f89591b2dfdafd28c4c69d6fa47ec817f109732cc03df55f4cfd6c97a83223e`.
+The source-level lifecycle review confirms no `skipWaiting`, `clients.claim`,
+forced reload, private IndexedDB access, or generic runtime cache writes. Only
+the generated public allowlist is precached; API, query-bearing, cross-origin
+and non-GET requests are bypassed. Live Rails documents are never cached.
+
+### Bounded deviations
+
+- P03.1's imports referred to P03.2 helpers. The shell initially used generic
+  installation copy; dynamic guidance/worker imports were integrated in P03.2 so
+  each task could compile independently. Named browser tests were introduced
+  alongside their owning tasks, then extended in P03.3.
+- The plan omitted CSS compiler declarations. The first build reported TS2882
+  for font/token/style side-effect imports. Added standard `vite/client` types in
+  `frontend/src/vite-env.d.ts`; strict checking and `skipLibCheck: false` remain.
+- Tests add actual namespace-row preservation, worker failure fallback, iPhone
+  copy and online CSRF metadata checks beyond the minimal supplied assertions.
+
+### Inline code review — Approved
+
+Risk: Medium. Reviewed at HEAD `5019d28f44209a8731640aeadd38e1e50a177a4f`
+plus this execution's uncommitted changes.
+
+Reviewed the execution's staged (none), unstaged and new files against the
+approved P03 plan, not a committed-branch diff: shell controller, document,
+publication script, App/main, PWA helper, styles, Vite declaration, foundation
+unit/browser tests, public manifest/icons/licenses and copied tokens, plus this
+evidence, ADR and ignored plan/checklist updates. Read existing API/boundary and
+test configuration as integration context. Correctness, error paths, cache/CSRF
+privacy, lifecycle/concurrency integration, accessibility structure and written
+scope were checked. **No open Critical or Important findings.** Verify pass was
+inline/in-context, not independent. Real UI screenshot fidelity was not reviewed.
+
+Remaining gates: production HTTPS, trusted proxy/source-IP behavior, real installed
+Android/iOS and desktop-browser qualification, assistive technologies, and future
+pending-intention/update consumers. Chromium with an iPhone user agent proves
+copy selection, not Safari installation. No strict no-egress test was performed.
+No P04+, account screens, setup/reset, real SMTP, deployment, staging/commit/push
+or global-toolchain changes. The earlier combined P02 production-proxy checklist
+remains unchecked intentionally. Test databases and regenerated ignored public
+build output remain local; the test server was stopped by Playwright.
 
 ## Baseline
 

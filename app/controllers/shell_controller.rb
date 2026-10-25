@@ -1,6 +1,6 @@
 class ShellController < ApplicationController
   def show
-    response.headers["Cache-Control"] = "no-store"
-    render html: Rails.root.join("public/app/index.html").read.html_safe
+    document = Rails.root.join("public/app/index.html").read
+    render html: document.sub("<!--rails-csrf-->", helpers.csrf_meta_tags).html_safe
   end
 end
