@@ -1,5 +1,5 @@
 import Dexie from "dexie";
-import { afterEach, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { BoundaryDatabase, refreshIdentity } from "../boundary";
 import type { Bootstrap } from "../identity";
 
@@ -25,9 +25,20 @@ function invalidate() {
   globalThis.dispatchEvent(new StorageEvent("storage", { key: "questify-identity-invalidated" }));
 }
 
+let originalLocks: PropertyDescriptor | undefined;
+beforeEach(() => {
+  originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
+  Object.defineProperty(navigator, "locks", {
+    configurable: true,
+    value: { request: async (_name: string, callback: () => Promise<unknown>) => callback() }
+  });
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
   invalidate();
+  if (originalLocks) Object.defineProperty(navigator, "locks", originalLocks);
+  else Reflect.deleteProperty(navigator, "locks");
 });
 
 for (const boundary of ["old namespace seal", "next namespace activation"] as const) {

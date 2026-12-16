@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_10_24_000100) do
+ActiveRecord::Schema[8.1].define(version: 2026_10_25_000100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -47,7 +47,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_24_000100) do
     t.datetime "updated_at", null: false
     t.index ["account_id"], name: "index_credential_tokens_on_account_id"
     t.index ["digest"], name: "index_credential_tokens_on_digest", unique: true
-    t.check_constraint "purpose::text = ANY (ARRAY['verify'::character varying, 'reset'::character varying]::text[])", name: "credential_tokens_purpose"
+    t.check_constraint "purpose::text = ANY (ARRAY['verify'::character varying::text, 'reset'::character varying::text])", name: "credential_tokens_purpose"
   end
 
   create_table "login_buckets", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -67,12 +67,36 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_24_000100) do
     t.index ["source_user_id"], name: "index_registrations_on_source_user_id"
   end
 
+  create_table "tasks", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.string "title", null: false
+    t.text "description", default: "", null: false
+    t.string "category", default: "other", null: false
+    t.datetime "due_at"
+    t.string "time_zone", null: false
+    t.integer "estimate_minutes"
+    t.string "priority"
+    t.string "status", default: "pending", null: false
+    t.integer "lock_version", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id", "created_at", "id"], name: "index_tasks_on_user_id_and_created_at_and_id"
+    t.index ["user_id"], name: "index_tasks_on_user_id"
+    t.check_constraint "category::text = ANY (ARRAY['casa'::character varying, 'autocuidado'::character varying, 'rotina'::character varying, 'estudo'::character varying, 'trabalho'::character varying, 'exercicio'::character varying, 'projetos'::character varying, 'other'::character varying]::text[])", name: "tasks_category"
+    t.check_constraint "char_length(btrim(title::text)) >= 1 AND char_length(btrim(title::text)) <= 120", name: "tasks_title_length"
+    t.check_constraint "char_length(description) <= 10000", name: "tasks_description_length"
+    t.check_constraint "estimate_minutes IS NULL OR estimate_minutes > 0", name: "tasks_estimate"
+    t.check_constraint "lock_version >= 0", name: "tasks_version"
+    t.check_constraint "priority IS NULL OR (priority::text = ANY (ARRAY['baixa'::character varying, 'media'::character varying, 'alta'::character varying]::text[]))", name: "tasks_priority"
+    t.check_constraint "status::text = 'pending'::text", name: "tasks_status"
+  end
+
   create_table "users", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "kind", null: false
     t.datetime "last_online_at", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.check_constraint "kind::text = ANY (ARRAY['guest'::character varying, 'account'::character varying]::text[])", name: "users_kind"
+    t.check_constraint "kind::text = ANY (ARRAY['guest'::character varying::text, 'account'::character varying::text])", name: "users_kind"
   end
 
   add_foreign_key "access_sessions", "users"
@@ -80,4 +104,5 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_24_000100) do
   add_foreign_key "credential_tokens", "accounts"
   add_foreign_key "registrations", "accounts"
   add_foreign_key "registrations", "users", column: "source_user_id"
+  add_foreign_key "tasks", "users"
 end

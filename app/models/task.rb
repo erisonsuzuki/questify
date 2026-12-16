@@ -1,0 +1,27 @@
+class Task < ApplicationRecord
+  self.filter_attributes += %i[title description]
+  before_create { self.id ||= SecureRandom.uuid }
+  belongs_to :user
+  normalizes :title, with: ->(value) { value.gsub(/\A[[:space:]\uFEFF]+|[[:space:]\uFEFF]+\z/, "") }
+  validates :title, presence: true, length: { maximum: 120 }
+  validates :description, length: { maximum: 10_000 }
+  validates :category, inclusion: { in: %w[casa autocuidado rotina estudo trabalho exercicio projetos other] }
+  validates :priority, inclusion: { in: %w[baixa media alta] }, allow_nil: true
+  validates :estimate_minutes, numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 2_147_483_647 }, allow_nil: true
+  validates :status, inclusion: { in: %w[pending] }
+  validate :iana_time_zone
+
+  def as_task_json
+    attributes.slice("id", "title", "description", "category", "time_zone", "estimate_minutes", "priority", "status")
+      .merge("due_at" => due_at&.utc&.iso8601(3), "version" => lock_version,
+             "created_at" => created_at.utc.iso8601(3))
+  end
+
+  private
+
+  def iana_time_zone
+    TZInfo::Timezone.get(time_zone.to_s)
+  rescue TZInfo::InvalidTimezoneIdentifier
+    errors.add(:time_zone, "Informe um fuso horário válido.")
+  end
+end

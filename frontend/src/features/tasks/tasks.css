@@ -1,0 +1,74 @@
+.tasks-workspace { min-width: 0; }
+.tasks-workspace > p { color: var(--q-muted); font-size: .875rem; }
+.task-composition { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--q-space-6); }
+
+.task-form, .saved-tasks-card {
+  min-width: 0;
+  background: var(--q-cream);
+  border: 1px solid var(--q-border);
+  border-radius: var(--q-radius-lg);
+  padding: var(--q-space-6);
+}
+
+.task-form { display: grid; gap: var(--q-space-2); }
+.task-form h3, .saved-tasks-card > h3 { font-size: 1.25rem; margin-bottom: var(--q-space-2); }
+.tasks-workspace label { display: block; font-weight: 700; margin-top: var(--q-space-2); }
+
+.tasks-workspace input, .tasks-workspace textarea, .tasks-workspace select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--q-control-size);
+  border: 1px solid var(--q-moss);
+  border-radius: var(--q-radius-sm);
+  padding: var(--q-space-3);
+  color: var(--q-ink);
+  background: var(--q-background);
+}
+
+.tasks-workspace textarea { min-height: calc(2 * var(--q-control-size)); resize: vertical; }
+.tasks-workspace [aria-invalid="true"] { border-color: var(--q-danger); }
+.task-form #task-count { color: var(--q-muted); font-size: .875rem; }
+.task-form #task-error { border-inline-start: 3px solid var(--q-danger); padding-inline-start: var(--q-space-3); }
+.task-form [role="status"] { margin: 0; }
+.task-form button { width: 100%; }
+.task-form button:disabled { cursor: wait; }
+
+.reward-preview {
+  margin: var(--q-space-3) 0 0;
+  padding: var(--q-space-3);
+  border-radius: var(--q-radius-md);
+  background: var(--q-surface-sage);
+  color: var(--q-forest-deep);
+  font-size: .875rem;
+}
+
+.saved-tasks-card { margin-top: var(--q-space-6); }
+.saved-tasks { display: grid; gap: var(--q-space-4); list-style: none; padding: 0; }
+.saved-tasks li { border: 1px solid var(--q-border); border-radius: var(--q-radius-md); padding: var(--q-space-4); }
+.saved-tasks li > :last-child { margin-bottom: 0; }
+.task-companion { display: none; }
+
+@media (min-width: 768px) {
+  .task-composition { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
+
+  .task-companion {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: var(--q-space-6);
+    border-radius: var(--q-radius-lg);
+    background: var(--q-surface-sage);
+    color: var(--q-forest-deep);
+  }
+
+  .task-companion img {
+    display: block;
+    align-self: center;
+    width: 100%;
+    max-width: 20rem;
+    height: auto;
+    margin-top: var(--q-space-6);
+    object-fit: contain;
+  }
+}

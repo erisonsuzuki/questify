@@ -1,0 +1,127 @@
+export type Category = "casa" | "autocuidado" | "rotina" | "estudo" |
+  "trabalho" | "exercicio" | "projetos" | "other";
+export type Priority = "baixa" | "media" | "alta";
+
+export interface TaskAttributes {
+  title: string;
+  description: string;
+  category: Category;
+  due_at: string | null;
+  time_zone: string;
+  estimate_minutes: number | null;
+  priority: Priority | null;
+}
+
+export interface LocalTask extends TaskAttributes {
+  id: string;
+  namespace: string;
+  status: "pending";
+  version: 0;
+  created_at: string;
+  sync_status: "pending";
+}
+
+export interface TaskIntention {
+  schema_version: 1;
+  event_id: string;
+  namespace: string;
+  user_id: string | null;
+  type: "task.create";
+  entity_id: string;
+  occurred_at: string;
+  expected_version: 0;
+  payload: TaskAttributes;
+  state: "pending";
+}
+
+function wallAt(instant: number, zone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(instant);
+  const get = (type: string) => parts.find(part => part.type === type)!.value;
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+export function deadlineCandidates(wall: string, zone: string): string[] {
+  try { new Intl.DateTimeFormat("pt-BR", { timeZone: zone }).format(0); }
+  catch { throw new TaskInputError("time_zone", "Informe um fuso horário válido."); }
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(wall)) {
+    throw new TaskInputError("due_at", "Confira a data e o horário.");
+  }
+  const nominal = Date.parse(`${wall}:00Z`);
+  if (!Number.isFinite(nominal) || new Date(nominal).toISOString().slice(0, 16) !== wall) {
+    throw new TaskInputError("due_at", "Confira a data e o horário.");
+  }
+  const offsets = new Set<number>();
+  for (let hours = -36; hours <= 36; hours += 6) {
+    const sample = nominal + hours * 3_600_000;
+    offsets.add(Date.parse(`${wallAt(sample, zone)}:00Z`) - sample);
+  }
+  return [...new Set([...offsets].map(offset => nominal - offset)
+    .filter(value => wallAt(value, zone) === wall)
+    .map(value => new Date(value).toISOString()))].sort();
+}
+
+export function deadlineUtc(wall: string, zone: string, occurrence = ""): string | null {
+  if (!wall) return null;
+  const choices = deadlineCandidates(wall, zone);
+  if (!choices.length) throw new TaskInputError("due_at", "Este horário não existe nesse fuso. Escolha outro horário.");
+  if (choices.length > 1 && !choices.includes(occurrence)) {
+    throw new TaskInputError("due_at", "Este horário ocorre duas vezes. Escolha uma ocorrência.");
+  }
+  return choices.length === 1 ? choices[0] : occurrence;
+}
+
+export function deadlineLabel(utc: string | null, zone: string): string {
+  return utc === null ? "Sem prazo" : new Intl.DateTimeFormat("pt-BR", {
+    timeZone: zone, dateStyle: "short", timeStyle: "short"
+  }).format(new Date(utc));
+}
+
+export const categories: Record<Category, string> = {
+  casa: "Casa", autocuidado: "Autocuidado", rotina: "Rotina noturna",
+  estudo: "Estudo", trabalho: "Trabalho", exercicio: "Exercício",
+  projetos: "Projetos", other: "Outros"
+};
+
+export class TaskInputError extends Error {
+  constructor(public readonly field: keyof TaskAttributes, message: string) {
+    super(message);
+  }
+}
+
+export const codePoints = (value: string): number => Array.from(value).length;
+
+export function validateTask(value: TaskAttributes): TaskAttributes {
+  const title = value.title.trim();
+  if (!title || codePoints(title) > 120) {
+    throw new TaskInputError("title", "Informe um título de 1 a 120 caracteres.");
+  }
+  if (codePoints(value.description) > 10_000) {
+    throw new TaskInputError("description", "Use até 10.000 caracteres na descrição.");
+  }
+  if (!Object.hasOwn(categories, value.category)) throw new TaskInputError("category", "Escolha uma categoria válida.");
+  try { new Intl.DateTimeFormat("pt-BR", { timeZone: value.time_zone }).format(0); }
+  catch { throw new TaskInputError("time_zone", "Informe um fuso horário válido."); }
+  if (value.due_at !== null && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value.due_at) ||
+      !Number.isFinite(Date.parse(value.due_at)) || new Date(value.due_at).toISOString() !== value.due_at)) {
+    throw new TaskInputError("due_at", "Confira a data e o horário.");
+  }
+  if (value.estimate_minutes !== null && (!Number.isInteger(value.estimate_minutes) ||
+      value.estimate_minutes < 1 || value.estimate_minutes > 2_147_483_647)) {
+    throw new TaskInputError("estimate_minutes", "Informe uma estimativa inteira e positiva em minutos.");
+  }
+  if (value.priority !== null && !["baixa", "media", "alta"].includes(value.priority)) {
+    throw new TaskInputError("priority", "Escolha uma prioridade válida.");
+  }
+  return { ...value, title };
+}
+
+export function rewardPreview(category: Category): string {
+  const care: Record<Category, string> = {
+    casa: "comida", autocuidado: "higiene", rotina: "sono", estudo: "diversão",
+    trabalho: "diversão", exercicio: "diversão", projetos: "ferramenta temática a definir", other: "sem prêmio adicional"
+  };
+  return `Prévia provisória: 10 XP + 5 folhas; ${care[category]}. Nenhum prêmio foi concedido.`;
+}
