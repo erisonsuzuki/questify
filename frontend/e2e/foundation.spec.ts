@@ -34,11 +34,11 @@ test("manifest_icons_install_valid", async ({ page }) => {
   expect(registration.script).toBe("http://127.0.0.1:3100/service-worker.js");
 });
 
-test("brand_and_capability_fallback_visible", async ({ page }) => {
+test("brand_visible_without_installation_and_data_cards", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Questify", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Instalar é opcional" })).toBeVisible();
-  await expect(page.getByText(/sem instalar ou ativar notificações/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Instalar é opcional" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Sobre seus dados" })).toHaveCount(0);
   for (const width of [320, 360, 390, 768, 1024, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() =>
@@ -49,13 +49,13 @@ test("brand_and_capability_fallback_visible", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Pular para o conteúdo" })).toBeFocused();
 });
 
-test("ios_install_guidance_does_not_block_shell", async ({ browser }) => {
+test("ios_user_agent_can_continue_without_installing", async ({ browser }) => {
   const context = await browser.newContext({ userAgent: "iPhone" });
   try {
     const page = await context.newPage();
     await page.goto("/");
-    await expect(page.getByText(/Adicionar à Tela de Início/)).toBeVisible();
     await expect(page.getByRole("main")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continuar como convidado" })).toBeEnabled();
   } finally {
     await context.close();
   }
@@ -106,11 +106,14 @@ test("logout_rotates_and_isolates", async ({ page, context }) => {
   await page.goto("/");
   await expect(page.getByText("Você pode continuar sem conta.")).toBeVisible();
   await page.getByRole("button", { name: "Continuar como convidado" }).click();
-  await expect(page.getByText("Modo convidado conectado.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nova tarefa", exact: true })).toBeVisible();
   const other = await context.newPage();
   await other.goto("/");
-  await expect(other.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Sair", exact: true }).click();
+  await expect(other.getByRole("button", { name: "Nova tarefa", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Sua sessão" }).click();
+  const profile = page.getByRole("dialog", { name: "Sua sessão" });
+  await profile.getByRole("button", { name: "Sair", exact: true }).click();
+  await expect(profile).toBeHidden();
   await expect(page.getByText("Sessão encerrada.")).toBeVisible();
   await expect(other.getByText("Sessão alterada. Reconecte para continuar.")).toBeVisible();
   expect((await (await other.request.get("/v1/bootstrap")).json()).user).toBeNull();
@@ -122,5 +125,5 @@ test("unsupported_worker_does_not_block_shell", async ({ page }) => {
   });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Um passo de cada vez." })).toBeVisible();
-  await expect(page.getByText(/sem instalar ou ativar notificações/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar como convidado" })).toBeEnabled();
 });

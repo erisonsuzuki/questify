@@ -13,7 +13,7 @@ class Task < ApplicationRecord
 
   def as_task_json
     attributes.slice("id", "title", "description", "category", "time_zone", "estimate_minutes", "priority", "status")
-      .merge("due_at" => due_at&.utc&.iso8601(3), "version" => lock_version,
+      .merge("due_at" => due_at&.utc&.iso8601(3), "trail_date" => trail_date&.iso8601, "version" => lock_version,
              "archived_at" => archived_at&.utc&.iso8601(3),
              "created_at" => created_at.utc.iso8601(3))
   end

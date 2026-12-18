@@ -1,7 +1,6 @@
 .tasks-workspace { min-width: 0; }
 .tasks-workspace > p { color: var(--q-muted); font-size: .875rem; }
 .tasks-screen-title { margin-bottom: var(--q-space-2); }
-.tasks-title-desktop { display: none; }
 .task-create > button { margin-bottom: var(--q-space-4); }
 .task-composition { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--q-space-6); }
 
@@ -14,6 +13,9 @@
 }
 
 .task-form { display: grid; gap: var(--q-space-2); }
+.task-editor-fields { min-inline-size: 0; margin: 0; border: 0; padding: 0; }
+.task-editor-fields:not([hidden]), .task-editor-actions { display: grid; gap: var(--q-space-2); }
+.mobile-task-fields, .mobile-task-fields > div { display: contents; }
 .task-form h3, .saved-tasks-card > h3 { font-size: 1.25rem; margin-bottom: var(--q-space-2); }
 .tasks-workspace label { display: block; font-weight: 700; margin-top: var(--q-space-2); }
 
@@ -237,8 +239,6 @@
 }
 
 @media (min-width: 1024px) {
-  .tasks-title-desktop { display: inline; }
-  .tasks-title-mobile { display: none; }
   .task-row { background: var(--q-background); padding-inline: var(--q-space-6); }
   .task-trail, .task-trail-summary, .task-next-action { max-width: 46rem; }
   .task-detail-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }

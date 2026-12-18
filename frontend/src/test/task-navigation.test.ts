@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { nextTask, taskDisplayStatus, visibleTasks } from "../features/tasks/task-navigation";
+import { nextTask, taskDisplayStatus, taskTrailDate, visibleTasks } from "../features/tasks/task-navigation";
 import type { LocalTask } from "../features/tasks/attributes";
 
 const instant = "2026-11-02T01:00:00.000Z";
@@ -34,4 +34,11 @@ it("picks the earliest pending deadline, then the oldest undated task", () => {
   expect(nextTask([later, completed, oldest, due])).toBe(due);
   expect(nextTask([later, completed, oldest])).toBe(oldest);
   expect(nextTask([completed])).toBeUndefined();
+});
+
+it("keeps explicit trail days and derives legacy days in each task's saved zone", () => {
+  expect(taskTrailDate(makeTask("dated", { trail_date: "2026-11-03" }))).toBe("2026-11-03");
+  expect(taskTrailDate(makeTask("legacy"))).toBe("2026-11-01");
+  expect(taskTrailDate(makeTask("legacy-utc", { time_zone: "UTC" }))).toBe("2026-11-02");
+  expect(taskTrailDate(makeTask("undated", { due_at: null }))).toBeNull();
 });

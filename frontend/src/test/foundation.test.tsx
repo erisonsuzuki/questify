@@ -1,4 +1,3 @@
-import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import Ajv from "ajv";
 import identitySchema from "../../../contracts/identity.schema.json";
@@ -7,7 +6,7 @@ import {
   BoundaryDatabase, acceptGeneration, identityGeneration, logoutEmptyFoundation,
   registerPendingWorkAdapter, refreshIdentity
 } from "../boundary";
-import { installGuidance, registerWorker } from "../pwa";
+import { registerWorker } from "../pwa";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -50,13 +49,6 @@ describe("foundation", () => {
       payload: {}
     })).toBe(true);
     expect(validate({ schema_version: 1, payload: {} })).toBe(false);
-  });
-
-  it("brand_and_capability_fallback_visible", () => {
-    render(<p>{installGuidance("Firefox Desktop", false)}</p>);
-    expect(screen.getByText(/continue pelo site/)).toBeVisible();
-    expect(installGuidance("iPhone", false)).toContain("Adicionar à Tela de Início");
-    expect(installGuidance("Chrome", true)).toContain("modo instalado");
   });
 
   it("worker_registration_fails_safely", async () => {

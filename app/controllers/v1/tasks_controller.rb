@@ -32,6 +32,10 @@ module V1
       render json: { task: change_task(:archive).as_task_json }
     end
 
+    def restore
+      render json: { task: change_task(:restore).as_task_json }
+    end
+
     def destroy
       change_task(:delete)
       head :no_content
@@ -60,6 +64,7 @@ module V1
         "description" => "Use até 10.000 caracteres na descrição.",
         "category" => "Escolha uma categoria válida.",
         "due_at" => "Confira a data e o horário.",
+        "trail_date" => "Confira o dia da trilha.",
         "time_zone" => "Informe um fuso horário válido.",
         "estimate_minutes" => "Informe uma estimativa inteira e positiva em minutos.",
         "priority" => "Escolha uma prioridade válida.",

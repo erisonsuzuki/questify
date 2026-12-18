@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   beginGuest, beginLocalGuest, currentScope, logoutEmptyFoundation,
   observeIdentity, refreshIdentity, restoreLocalScope
 } from "./boundary";
 import { ApiFailure } from "./api";
-import { installGuidance } from "./pwa";
 import { TaskWorkspace } from "./features/tasks/TaskWorkspace";
-import { ShellNavigation } from "./components/ShellNavigation";
+import { DesktopNavigation, ShellNavigation } from "./components/ShellNavigation";
+import type { DesktopTaskView } from "./features/tasks/task-navigation";
 import questifySymbol from "./brand/questify-symbol.svg";
+import pandaAvatar from "./brand/panda-curious.png";
 import "./App.css";
 
 export function App() {
@@ -17,6 +18,8 @@ export function App() {
   const [local, setLocal] = useState(false);
   const [ready, setReady] = useState(false);
   const [initialized, setInitialized] = useState(false);
+  const [desktopView, setDesktopView] = useState<DesktopTaskView>("trail");
+  const profile = useRef<HTMLDialogElement>(null);
 
   function snapshot() {
     const value = currentScope();
@@ -49,7 +52,7 @@ export function App() {
         const selected = snapshot();
         setReady(true);
         setStatus(selected?.kind === "local" ? "Modo local. Seus dados ainda não têm cópia no servidor."
-          : value.user ? "Sessão conectada." : "Você pode continuar sem conta.");
+          : value.user ? "" : "Você pode continuar sem conta.");
       } catch (failure) {
         if (!live) return;
         if (!navigator.onLine && failure instanceof TypeError) {
@@ -71,7 +74,7 @@ export function App() {
     try {
       await beginGuest();
       snapshot(); setReady(true);
-      setStatus("Modo convidado conectado.");
+      setStatus("");
     } catch (failure) {
       setStatus(failure instanceof Error && failure.message === "local_guest_binding_requires_sync"
         ? "Seus dados locais foram preservados. Conectar este espaço depende da sincronização, ainda indisponível."
@@ -97,52 +100,57 @@ export function App() {
   }
 
   const tasksAvailable = Boolean(ready && namespace);
+  const canLeave = initialized && (guest || local);
+  function openProfile() {
+    profile.current?.showModal();
+  }
 
   return (
     <div className="app-shell">
       <a className="skip" href="#conteudo">Pular para o conteúdo</a>
       <header className="app-header">
-        <img src={questifySymbol} alt="" width="56" height="56" />
-        <div><span className="wordmark">Questify</span><p>Cozy Guild</p></div>
+        <div className="app-header-inner">
+          <div className="app-brand">
+            <img src={questifySymbol} alt="" width="56" height="56" />
+            <div><span className="wordmark">Questify</span><p>Cozy Guild</p></div>
+          </div>
+          <DesktopNavigation tasksAvailable={tasksAvailable} view={desktopView} onView={setDesktopView} />
+          <button type="button" className="app-avatar" aria-label="Sua sessão" aria-haspopup="dialog" onClick={openProfile}>
+            <img src={pandaAvatar} alt="" width="40" height="40" />
+          </button>
+        </div>
       </header>
-      <aside className="app-sidebar" aria-label="Navegação do Questify">
-        <ShellNavigation tasksAvailable={tasksAvailable} />
-        <p className="sidebar-tagline">Pequenas missões, dias mais leves.</p>
-      </aside>
+      <ShellNavigation tasksAvailable={tasksAvailable} onProfile={openProfile} />
+      <dialog ref={profile} className="profile-dialog" aria-labelledby="profile-title">
+        <h2 id="profile-title">Sua sessão</h2>
+        {!canLeave && <p>Nenhuma sessão disponível para encerrar.</p>}
+        <div className="session-actions">
+          <button type="button" className="profile-close" onClick={() => profile.current?.close()}>Fechar</button>
+          {canLeave && <button type="button" onClick={() => {
+            profile.current?.close();
+            void leave();
+          }}>Sair</button>}
+        </div>
+      </dialog>
       <main id="conteudo" className="app-main">
         {!tasksAvailable && <div className="page-heading"><h1>Um passo de cada vez.</h1></div>}
-        <section id="jornada" aria-labelledby="foundation-title"
+        {(!tasksAvailable || status) && <section id="jornada" aria-labelledby="foundation-title"
           className={tasksAvailable ? "session-card session-card-compact" : "session-card"}>
           <div>
             <h2 id="foundation-title">{tasksAvailable ? "Sessão" : "Sua jornada está começando"}</h2>
             <p role="status" aria-live="polite">{status}</p>
           </div>
           <div className="session-actions">
-            {initialized && (guest || local
-              ? <>
-                  <button onClick={() => { void leave(); }}>Sair</button>
-                  {local && <button onClick={() => { void connect(); }}>Continuar como convidado</button>}
-                </>
+            {initialized && (canLeave
+              ? local && <button onClick={() => { void connect(); }}>Continuar como convidado</button>
               : namespace === null && <>
                   <button onClick={() => { void connect(); }}>Continuar como convidado</button>
                   <button onClick={() => { void continueLocal(); }}>Continuar neste dispositivo</button>
                 </>)}
           </div>
           {!namespace && <p>Companheiro, sono e progresso ainda não estão disponíveis.</p>}
-        </section>
-        {ready && namespace && <TaskWorkspace key={namespace} />}
-        <div className="support-grid">
-          <section aria-labelledby="install-title" className="support-card">
-            <h2 id="install-title">Instalar é opcional</h2>
-            <p>{installGuidance(navigator.userAgent, matchMedia("(display-mode: standalone)").matches)}</p>
-            <p>Você pode continuar usando este site sem instalar ou ativar notificações.</p>
-          </section>
-          <section aria-labelledby="storage-title" className="support-card">
-            <h2 id="storage-title">Sobre seus dados</h2>
-            <p>O navegador pode remover dados guardados apenas neste dispositivo.</p>
-            <p>Tarefas ficam neste dispositivo até a sincronização estar disponível. Nenhuma recompensa foi concedida.</p>
-          </section>
-        </div>
+        </section>}
+        {ready && namespace && <TaskWorkspace key={namespace} desktopView={desktopView} onDesktopView={setDesktopView} />}
       </main>
     </div>
   );

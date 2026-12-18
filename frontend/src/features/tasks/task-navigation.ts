@@ -1,6 +1,7 @@
 import type { Category, LocalTask } from "./attributes";
 
 export type DisplayStatus = LocalTask["status"] | "archived" | "overdue";
+export type DesktopTaskView = "list" | "trail";
 
 export interface TaskFilters {
   query: string;
@@ -21,6 +22,10 @@ function searchText(value: string): string {
 
 export function taskDateFormatter(zone: string): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" });
+}
+
+export function taskTrailDate(task: LocalTask): string | null {
+  return task.trail_date ?? (task.due_at && taskDateFormatter(task.time_zone).format(Date.parse(task.due_at)));
 }
 
 export function visibleTasks(tasks: LocalTask[], filters: TaskFilters, zone: string, now: number): LocalTask[] {

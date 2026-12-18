@@ -155,6 +155,33 @@ it("rolls back task edits, archives and deletes when the outbox write fails", as
   expect(await db.outbox.where("namespace").equals(namespace).count()).toBe(1);
 });
 
+it("creates a dated task and initial checklist in one transaction", async () => {
+  const step = { id: crypto.randomUUID(), title: "Copos", estimate_minutes: 5, completed: false };
+  const task = await createTask({ ...input(), trail_date: "2027-01-02", due_at: null }, [step]);
+  expect(task).toMatchObject({ trail_date: "2027-01-02", due_at: null, subtasks_revision: 1, subtasks: [step] });
+  const commands = await db.outbox.where("namespace").equals(namespace).toArray();
+  expect(commands).toHaveLength(2);
+  expect(commands).toContainEqual(expect.objectContaining({
+    type: "task.subtasks.replace", entity_id: task.id, expected_version: 0, payload: { subtasks: [step] }
+  }));
+});
+
+it("rejects stale combined edits and rolls back when the second intention fails", async () => {
+  const task = await createTask(input());
+  await changeSubtasks(task.id, { type: "add", title: "Copos", estimate_minutes: 4 });
+  const before = await db.tasks.get([namespace, task.id]);
+  const next = { ...input(), title: "Editar", trail_date: "2027-01-02" };
+  await expect(editTask(task.id, 0, next, { revision: 0, subtasks: [] })).rejects.toThrow("stale_subtask_revision");
+  const original = db.outbox.add.bind(db.outbox);
+  vi.spyOn(db.outbox, "add").mockImplementation(event => {
+    if (event.type === "task.subtasks.replace") throw new Error("synthetic storage failure");
+    return original(event);
+  });
+  await expect(editTask(task.id, 0, next, { revision: 1, subtasks: [] })).rejects.toThrow("synthetic storage failure");
+  expect(await db.tasks.get([namespace, task.id])).toEqual(before);
+  expect(await db.outbox.where("namespace").equals(namespace).count()).toBe(2);
+});
+
 it("pending_work_prevents_logout_and_sealing_hides_without_deleting", async () => {
   const task = await createTask(input());
   await expect(logoutEmptyFoundation()).rejects.toThrow("pending_work_handoff_required");

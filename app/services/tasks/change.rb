@@ -17,6 +17,8 @@ module Tasks
           task.update!(Attributes.normalize(attributes))
         when :archive
           task.update!(archived_at: Time.current) unless task.archived_at?
+        when :restore
+          task.update!(archived_at: nil) if task.archived_at?
         when :delete
           task.destroy!
         else

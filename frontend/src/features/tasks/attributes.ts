@@ -7,6 +7,7 @@ export interface TaskAttributes {
   description: string;
   category: Category;
   due_at: string | null;
+  trail_date?: string | null;
   time_zone: string;
   estimate_minutes: number | null;
   priority: Priority | null;
@@ -44,7 +45,7 @@ interface IntentionEnvelope {
 export type TaskIntention = IntentionEnvelope & (
   | { type: "task.create"; expected_version: 0; payload: TaskAttributes }
   | { type: "task.edit"; expected_version: number; payload: TaskAttributes }
-  | { type: "task.archive" | "task.delete"; expected_version: number; payload: Record<string, never> }
+  | { type: "task.archive" | "task.restore" | "task.delete"; expected_version: number; payload: Record<string, never> }
   | { type: "task.subtasks.replace"; expected_version: number; payload: { subtasks: Subtask[] } }
 );
 
@@ -107,6 +108,12 @@ export class TaskInputError extends Error {
 
 export const codePoints = (value: string): number => Array.from(value).length;
 
+export function isTrailDate(value: string): boolean {
+  if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const midnight = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(midnight) && new Date(midnight).toISOString().slice(0, 10) === value;
+}
+
 export function validateTitle(value: string): string {
   const title = value.trim();
   if (!title || codePoints(title) > 120) {
@@ -134,10 +141,14 @@ export function validateTask(value: TaskAttributes): TaskAttributes {
     throw new TaskInputError("due_at", "Confira a data e o horário.");
   }
   validateEstimate(value.estimate_minutes);
+  if (value.trail_date != null && !isTrailDate(value.trail_date)) {
+    throw new TaskInputError("trail_date", "Confira o dia da trilha.");
+  }
   if (value.priority !== null && !["baixa", "media", "alta"].includes(value.priority)) {
     throw new TaskInputError("priority", "Escolha uma prioridade válida.");
   }
   return { title, description: value.description, category: value.category, due_at: value.due_at,
+    ...(value.trail_date !== undefined && { trail_date: value.trail_date }),
     time_zone: value.time_zone, estimate_minutes: value.estimate_minutes, priority: value.priority };
 }
 

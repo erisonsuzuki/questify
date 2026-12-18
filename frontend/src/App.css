@@ -1,12 +1,11 @@
 .app-header {
-  display: flex;
-  align-items: center;
-  gap: var(--q-space-3);
   padding: var(--q-space-4);
   background: var(--q-cream);
 }
 
-.app-header img { width: 3rem; height: 3rem; object-fit: contain; }
+.app-header-inner, .app-brand { display: flex; align-items: center; gap: var(--q-space-3); }
+.app-brand img { width: 3rem; height: 3rem; object-fit: contain; }
+.app-avatar { display: none; }
 .wordmark { font: 600 1.5rem var(--q-font-display); color: var(--q-forest); }
 .app-header p { font-size: .875rem; margin: 0; color: var(--q-muted); }
 
@@ -20,10 +19,8 @@
 
 .page-heading { margin-bottom: var(--q-space-4); }
 .page-heading p { color: var(--q-muted); margin-bottom: 0; }
-.app-sidebar { min-width: 0; }
-.sidebar-tagline { display: none; }
 
-.session-card, .support-card {
+.session-card {
   background: var(--q-cream);
   border: 1px solid var(--q-border);
   border-radius: var(--q-radius-lg);
@@ -35,6 +32,18 @@
 .session-card p { margin-bottom: var(--q-space-2); }
 .session-card p:last-child { margin-bottom: 0; }
 .session-actions { display: flex; flex-wrap: wrap; gap: var(--q-space-2); }
+.profile-dialog {
+  width: min(26rem, calc(100% - 2 * var(--q-space-4)));
+  padding: var(--q-space-6);
+  border: 1px solid var(--q-border);
+  border-radius: var(--q-radius-lg);
+  background: var(--q-cream);
+  color: var(--q-ink);
+  box-shadow: var(--q-shadow-card);
+}
+.profile-dialog::backdrop { background: rgb(19 44 36 / 53%); backdrop-filter: blur(3px); }
+.profile-dialog .session-actions { justify-content: flex-end; }
+.profile-close { border-color: var(--q-border); background: var(--q-background); color: var(--q-forest-deep); }
 .session-card-compact {
   display: flex;
   flex-wrap: wrap;
@@ -48,10 +57,6 @@
 .session-card-compact h2 { margin-bottom: var(--q-space-1); font-size: .875rem; }
 .session-card-compact [role="status"] { font-size: .875rem; }
 .session-card:not(.session-card-compact) .session-actions { margin-block: var(--q-space-2); }
-.support-grid { display: grid; gap: var(--q-space-4); margin-top: var(--q-space-8); }
-.support-card h2 { font-size: 1rem; }
-.support-card p { font-size: .875rem; }
-.support-card p:last-child { margin-bottom: 0; }
 
 @media (width < 1024px) {
   html { scroll-padding-bottom: calc(var(--q-nav-size) + env(safe-area-inset-bottom) + var(--q-space-4)); }
@@ -61,20 +66,38 @@
   .page-heading { text-align: center; }
 }
 
-@media (min-width: 768px) {
-  .support-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
 @media (min-width: 1024px) {
-  .app-shell {
-    display: grid;
-    grid-template-columns: 16rem minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    min-height: 100vh;
+  .app-header {
+    padding: 0;
+    background: #fffdf6;
+    border-bottom: 1px solid var(--q-border);
   }
-
-  .app-header { grid-column: 1; grid-row: 1; padding: var(--q-space-6); }
-  .app-sidebar { grid-column: 1; grid-row: 2; padding: var(--q-space-4); background: var(--q-cream); }
-  .app-main { grid-column: 2; grid-row: 1 / span 2; padding: var(--q-space-8); }
-  .sidebar-tagline { display: block; color: var(--q-muted); font-size: .875rem; margin: var(--q-space-8) var(--q-space-4); }
+  .app-header-inner, .app-main { width: min(93%, 90rem); margin-inline: auto; }
+  .app-header-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    min-height: 5rem;
+    align-items: stretch;
+  }
+  .app-brand { gap: .4375rem; }
+  .app-brand img { width: 2.875rem; height: 2.875rem; }
+  .app-brand .wordmark { font-size: 2rem; font-weight: 700; letter-spacing: -.035em; color: var(--q-forest-deep); }
+  .app-brand p { display: none; }
+  .app-avatar {
+    display: grid;
+    place-items: center;
+    place-self: center end;
+    width: var(--q-control-size);
+    padding: 0;
+    height: var(--q-control-size);
+    overflow: hidden;
+    background: var(--q-parchment);
+    border: 2px solid var(--q-white);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--q-border);
+  }
+  .app-avatar img { width: 100%; height: 100%; object-fit: contain; }
+  .app-main { max-width: none; padding: var(--q-space-3) 0 var(--q-space-8); }
+  .session-card-compact { padding: 0 0 var(--q-space-3); border: 0; background: transparent; }
+  .session-card-compact .session-actions button { padding-block: var(--q-space-2); }
 }

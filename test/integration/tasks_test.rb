@@ -133,6 +133,30 @@ class TasksTest < ActionDispatch::IntegrationTest
     assert_equal 0, Task.find(id).lock_version
   end
 
+  test "trail date is independent of deadline and archive can be restored" do
+    owner, other = guest, guest
+    json_request(owner, :post, "/v1/tasks", attributes.merge(due_at: nil, trail_date: "2027-01-02"))
+    assert_equal 201, owner.response.status
+    task = JSON.parse(owner.response.body).fetch("task")
+    assert_equal "2027-01-02", task["trail_date"]
+    assert_nil task.fetch("due_at")
+    path = "/v1/tasks/#{task.fetch('id')}"
+    json_request(owner, :patch, path, expected_version: 0, trail_date: "2027-02-30")
+    assert_equal 422, owner.response.status
+    json_request(owner, :post, "#{path}/archive", expected_version: 0)
+    assert_equal 200, owner.response.status
+    json_request(other, :post, "#{path}/restore", expected_version: 1)
+    assert_equal 404, other.response.status
+    json_request(owner, :post, "#{path}/restore", expected_version: 0)
+    assert_equal 409, owner.response.status
+    json_request(owner, :post, "#{path}/restore", expected_version: 1)
+    assert_equal 200, owner.response.status
+    restored = JSON.parse(owner.response.body).fetch("task")
+    assert_nil restored.fetch("archived_at")
+    assert_equal "2027-01-02", restored.fetch("trail_date")
+    assert_equal 2, restored.fetch("version")
+  end
+
   test "session_verification_and_csrf_guards_remain_enforced" do
     connection = open_session
     json_request(connection, :post, "/v1/tasks", attributes)

@@ -42,8 +42,29 @@ async function writeTask<T>(write: (scope: DurableScope) => Promise<T>): Promise
   });
 }
 
-export async function createTask(input: TaskAttributes): Promise<LocalTask> {
+function validateSteps(steps: Subtask[]): Subtask[] {
+  if (new Set(steps.map(step => step.id)).size !== steps.length) throw new Error("duplicate_subtask");
+  return steps.map(step => {
+    validateEstimate(step.estimate_minutes);
+    return { id: step.id, title: validateTitle(step.title), estimate_minutes: step.estimate_minutes, completed: step.completed };
+  });
+}
+
+async function replaceSteps(task: LocalTask, scope: DurableScope, subtasks: Subtask[]): Promise<LocalTask> {
+  const revision = task.subtasks_revision ?? 0;
+  const updated = { ...task, subtasks, subtasks_revision: revision + 1 };
+  await db.tasks.put(updated);
+  await db.outbox.add({
+    schema_version: 1, event_id: crypto.randomUUID(), namespace: scope.namespace, user_id: scope.user_id,
+    type: "task.subtasks.replace", entity_id: task.id, occurred_at: new Date().toISOString(),
+    expected_version: revision, payload: { subtasks }, state: "pending"
+  });
+  return updated;
+}
+
+export async function createTask(input: TaskAttributes, initialSteps: Subtask[] = []): Promise<LocalTask> {
   const attributes = validateTask(input);
+  const steps = validateSteps(initialSteps).map(step => ({ ...step, completed: false }));
   return writeTask(async captured => {
     const task: LocalTask = {
       ...attributes, id: crypto.randomUUID(), namespace: captured.namespace,
@@ -56,7 +77,7 @@ export async function createTask(input: TaskAttributes): Promise<LocalTask> {
     };
     await db.tasks.add(task);
     await db.outbox.add(intention);
-    return task;
+    return steps.length ? replaceSteps(task, captured, steps) : task;
   });
 }
 
@@ -67,23 +88,35 @@ async function loadTask(key: [string, string], expectedVersion?: number): Promis
   return task;
 }
 
-export async function editTask(taskId: string, expectedVersion: number, input: TaskAttributes): Promise<void> {
+export async function editTask(taskId: string, expectedVersion: number, input: TaskAttributes,
+  draft?: { revision: number; subtasks: Subtask[] }): Promise<void> {
   const attributes = validateTask(input);
+  const steps = draft && validateSteps(draft.subtasks);
   return writeTask(async scope => {
     const task = await loadTask([scope.namespace, taskId], expectedVersion);
     if (task.archived_at) throw new Error("task_archived");
+    if (draft && (task.subtasks_revision ?? 0) !== draft.revision) throw new Error("stale_subtask_revision");
     const fields = Object.keys(attributes) as (keyof TaskAttributes)[];
-    if (fields.every(field => task[field] === attributes[field])) return;
-    await db.tasks.put({ ...task, ...attributes, version: task.version + 1 });
-    await db.outbox.add({
-      schema_version: 1, event_id: crypto.randomUUID(), namespace: scope.namespace, user_id: scope.user_id,
-      type: "task.edit", entity_id: taskId, occurred_at: new Date().toISOString(),
-      expected_version: expectedVersion, payload: attributes, state: "pending"
-    });
+    const updated = fields.some(field => task[field] !== attributes[field])
+      ? { ...task, ...attributes, version: task.version + 1 } : task;
+    if (updated !== task) {
+      await db.tasks.put(updated);
+      await db.outbox.add({
+        schema_version: 1, event_id: crypto.randomUUID(), namespace: scope.namespace, user_id: scope.user_id,
+        type: "task.edit", entity_id: taskId, occurred_at: new Date().toISOString(),
+        expected_version: expectedVersion, payload: attributes, state: "pending"
+      });
+    }
+    if (steps) {
+      const current = task.subtasks ?? [];
+      const completion = new Map(current.map(step => [step.id, step.completed]));
+      const next = steps.map(step => ({ ...step, completed: completion.get(step.id) ?? false }));
+      if (JSON.stringify(next) !== JSON.stringify(validateSteps(current))) await replaceSteps(updated, scope, next);
+    }
   });
 }
 
-export async function changeTaskLifecycle(taskId: string, expectedVersion: number, action: "archive" | "delete"): Promise<void> {
+export async function changeTaskLifecycle(taskId: string, expectedVersion: number, action: "archive" | "restore" | "delete"): Promise<void> {
   return writeTask(async scope => {
     const key: [string, string] = [scope.namespace, taskId];
     const task = await loadTask(key, expectedVersion);
@@ -91,12 +124,12 @@ export async function changeTaskLifecycle(taskId: string, expectedVersion: numbe
     if (action === "delete") {
       await db.tasks.delete(key);
     } else {
-      if (task.archived_at) return;
-      await db.tasks.put({ ...task, archived_at: occurredAt, version: task.version + 1 });
+      if (Boolean(task.archived_at) === (action === "archive")) return;
+      await db.tasks.put({ ...task, archived_at: action === "archive" ? occurredAt : null, version: task.version + 1 });
     }
     await db.outbox.add({
       schema_version: 1, event_id: crypto.randomUUID(), namespace: scope.namespace, user_id: scope.user_id,
-      type: action === "archive" ? "task.archive" : "task.delete", entity_id: taskId, occurred_at: occurredAt,
+      type: `task.${action}`, entity_id: taskId, occurred_at: occurredAt,
       expected_version: expectedVersion, payload: {}, state: "pending"
     });
   });
@@ -140,13 +173,7 @@ export async function changeSubtasks(taskId: string, change: SubtaskChange): Pro
     const current = task.subtasks ?? [];
     const subtasks = applySubtaskChange(current, change);
     if (subtasks === current) return;
-    const revision = task.subtasks_revision ?? 0;
-    await db.tasks.put({ ...task, subtasks, subtasks_revision: revision + 1 });
-    await db.outbox.add({
-      schema_version: 1, event_id: crypto.randomUUID(), namespace: scope.namespace,
-      user_id: scope.user_id, type: "task.subtasks.replace", entity_id: taskId,
-      occurred_at: new Date().toISOString(), expected_version: revision, payload: { subtasks }, state: "pending"
-    });
+    await replaceSteps(task, scope, subtasks);
   });
 }
 

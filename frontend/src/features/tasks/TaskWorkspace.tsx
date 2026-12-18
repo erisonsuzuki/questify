@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { categories, type LocalTask } from "./attributes";
 import { createTask, observeTasks } from "./repository";
 import { TaskPresentation } from "./TaskPresentation";
@@ -6,27 +6,26 @@ import { TaskCard } from "./TaskCard";
 import { TaskDetails } from "./TaskDetails";
 import { TaskEditor } from "./TaskEditor";
 import { TaskSubtasks } from "./TaskSubtasks";
-import { nextTask, taskDateFormatter, visibleTasks, type TaskFilters } from "./task-navigation";
+import { nextTask, taskDateFormatter, visibleTasks, type DesktopTaskView, type TaskFilters } from "./task-navigation";
 import curiousPanda from "../../brand/panda-curious.png";
+import { DesktopTaskWorkspace } from "./DesktopTaskWorkspace";
 import "./tasks.css";
 
-export function TaskWorkspace() {
+const desktopQuery = "(min-width: 1024px)";
+function observeLayout(update: () => void) {
+  const query = window.matchMedia(desktopQuery);
+  query.addEventListener("change", update);
+  return () => query.removeEventListener("change", update);
+}
+
+export function TaskWorkspace({ desktopView, onDesktopView }: {
+  desktopView: DesktopTaskView; onDesktopView: (view: DesktopTaskView) => void;
+}) {
+  const desktop = useSyncExternalStore(observeLayout, () => window.matchMedia(desktopQuery).matches);
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  const [displayZone, setDisplayZone] = useState(browserZone);
   const [tasks, setTasks] = useState<LocalTask[]>([]);
-  const [view, setView] = useState<"list" | "trail">("list");
-  const [filters, setFilters] = useState<TaskFilters>({ query: "", category: "", date: "", status: "active" });
   const [now, setNow] = useState(Date.now);
   const [readFailed, setReadFailed] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [selection, setSelection] = useState<{ id: string; screen: "details" | "subtasks" } | null>(null);
-  const [focusRequest, setFocusRequest] = useState<{ id: string; firstStep?: boolean } | null>(null);
-  const [showFilters, setShowFilters] = useState(false);
-  const openedEditor = useRef(false);
-  const createButton = useRef<HTMLButtonElement>(null);
-  const selectedTask = tasks.find(task => task.id === selection?.id);
-  const screen = selectedTask ? selection?.screen : undefined;
-
   useEffect(() => observeTasks(next => {
     setTasks(next);
     setReadFailed(false);
@@ -38,6 +37,25 @@ export function TaskWorkspace() {
     window.addEventListener("focus", refresh);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
   }, []);
+
+  const props = { tasks, browserZone, now, readFailed };
+  return desktop ? <DesktopTaskWorkspace {...props} view={desktopView} onView={onDesktopView} /> : <MobileTaskWorkspace {...props} />;
+}
+
+export type TaskWorkspaceData = { tasks: LocalTask[]; browserZone: string; now: number; readFailed: boolean };
+
+function MobileTaskWorkspace({ browserZone, tasks, now, readFailed }: TaskWorkspaceData) {
+  const [displayZone, setDisplayZone] = useState(browserZone);
+  const [view, setView] = useState<"list" | "trail">("list");
+  const [filters, setFilters] = useState<TaskFilters>({ query: "", category: "", date: "", status: "active" });
+  const [creating, setCreating] = useState(false);
+  const [selection, setSelection] = useState<{ id: string; screen: "details" | "subtasks" } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ id: string; firstStep?: boolean } | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
+  const openedEditor = useRef(false);
+  const createButton = useRef<HTMLButtonElement>(null);
+  const selectedTask = tasks.find(task => task.id === selection?.id);
+  const screen = selectedTask ? selection?.screen : undefined;
 
   useLayoutEffect(() => {
     if (creating) document.getElementById("task-title")?.focus();
@@ -91,10 +109,7 @@ export function TaskWorkspace() {
       }
     }}>{screen === "subtasks" ? "Voltar aos detalhes" : "Voltar para tarefas"}</button>}
     <h1 id="tasks-title" className="tasks-screen-title" tabIndex={-1}>{screen === "subtasks" ? "Microtarefas"
-      : screen === "details" ? "Detalhes da tarefa" : creating ? "Nova tarefa" : view === "trail" ? "Trilha de tarefas" : <>
-      <span className="tasks-title-mobile">Minhas tarefas</span>
-      <span className="tasks-title-desktop">Gestão de tarefas</span>
-    </>}</h1>
+      : screen === "details" ? "Detalhes da tarefa" : creating ? "Nova tarefa" : view === "trail" ? "Trilha de tarefas" : "Minhas tarefas"}</h1>
     {!screen && <p>Salvas neste dispositivo. A sincronização e a conclusão de tarefas ainda não estão disponíveis nesta etapa.</p>}
     <div className="task-create" hidden={Boolean(screen) || !creating}>
       <button type="button" className="task-secondary" onClick={() => setCreating(false)}>Voltar para tarefas</button>
