@@ -5,7 +5,38 @@ async function openGuest(page: Page) {
   await expect(page.getByText("Você pode continuar sem conta.")).toBeVisible();
   await page.getByRole("button", { name: "Continuar como convidado", exact: true }).click();
   await expect(page.getByText("Modo convidado conectado.")).toBeVisible();
+  await openTaskEditor(page);
+}
+
+async function openTaskEditor(page: Page) {
+  await page.getByRole("button", { name: "+ Criar tarefa", exact: true }).click();
   await expect(page.getByRole("form", { name: "Nova tarefa" })).toBeVisible();
+}
+
+async function openTaskDetails(task: Locator) {
+  await task.waitFor();
+  const row = task.locator(".task-row");
+  if (await row.isVisible()) await row.click();
+  await expect(task.getByRole("button", { name: "Ver microtarefas" })).toBeVisible();
+}
+
+async function openTaskSubtasks(task: Locator) {
+  await task.waitFor();
+  if (await task.locator("#task-subtask-screen").isVisible()) return;
+  await openTaskDetails(task);
+  await task.getByRole("button", { name: "Ver microtarefas" }).click();
+  await expect(task.locator("#task-subtask-screen")).toBeVisible();
+}
+
+async function backToTaskList(page: Page) {
+  const subtasksBack = page.getByRole("button", { name: "Voltar aos detalhes" });
+  if (await subtasksBack.isVisible()) await subtasksBack.click();
+  await page.getByRole("button", { name: "Voltar para tarefas" }).click();
+}
+
+async function openTaskFilters(page: Page) {
+  await page.getByText("Filtros e busca", { exact: true }).click();
+  await expect(page.getByLabel("Buscar tarefas")).toBeVisible();
 }
 
 test("visual_shell_navigation_available", async ({ page }) => {
@@ -15,6 +46,127 @@ test("visual_shell_navigation_available", async ({ page }) => {
   await expect(nav).toBeVisible();
   await expect(nav.getByRole("link", { name: "Tarefas", exact: true })).toHaveAttribute("aria-current", "location");
   await expect(nav.getByRole("button", { name: "Companheiro — Em breve", exact: true })).toBeDisabled();
+});
+
+test("task_details_and_subtasks_are_separate_screens_on_mobile_and_desktop", async ({ page }) => {
+  await openGuest(page);
+  await page.getByLabel("Título", { exact: true }).fill("Revisar PRs");
+  await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+  await page.getByRole("button", { name: "Voltar para tarefas", exact: true }).click();
+  const list = page.getByRole("list", { name: "Tarefas salvas" });
+  const row = list.getByRole("button", { name: "Revisar PRs", exact: true });
+  const filters = page.getByRole("group", { name: "Filtros rápidos" });
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    const capture = async (screen: string) => {
+      if (process.env.QUESTIFY_VISUAL_CAPTURE === "1") {
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `/tmp/opencode/questify-p06-visual/actual-${screen}-${width}.png` });
+      }
+    };
+    await filters.getByRole("button", { name: "Pendentes" }).click();
+    await row.click();
+    const details = page.getByRole("heading", { name: "Detalhes da tarefa", level: 1 });
+    await expect(details).toBeFocused();
+    await expect(list).toBeHidden();
+    await expect(page.getByRole("form", { name: "Nova microtarefa" })).toBeHidden();
+    await page.getByRole("button", { name: "Ver microtarefas" }).click();
+    await expect(page.getByRole("heading", { name: "Microtarefas", level: 1 })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Editar tarefa" })).toBeHidden();
+    if (width === 390) await addSubtask(page.locator("[data-task-id]"), "Conferir alterações", "8");
+    await expect(page.getByText("Progresso: 0/1 (0%)", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Voltar aos detalhes" }).evaluate(node => node.scrollIntoView({ block: "start" }));
+    await capture("subtasks");
+    await page.getByRole("button", { name: "Voltar aos detalhes" }).click();
+    await expect(page.getByRole("button", { name: "Ver microtarefas" })).toBeFocused();
+    await expect(page.getByText("Conferir alterações · 8 min", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Voltar para tarefas" }).evaluate(node => node.scrollIntoView({ block: "start" }));
+    await capture("details");
+    await page.getByRole("button", { name: "Voltar para tarefas" }).click();
+    await expect(row).toBeFocused();
+    await expect(filters.getByRole("button", { name: "Pendentes" })).toHaveAttribute("aria-pressed", "true");
+    await filters.getByRole("button", { name: "Pendentes" }).click();
+  }
+});
+
+test("trail_list_details_match_responsive_hierarchy", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(new Date("2026-12-18T12:00:00.000Z"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continuar como convidado", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Minhas tarefas", exact: true })).toBeVisible();
+  await expect(page.getByRole("form", { name: "Nova tarefa" })).toBeHidden();
+  const create = page.getByRole("button", { name: "+ Criar tarefa", exact: true });
+  await create.click();
+  const title = page.getByLabel("Título", { exact: true });
+  await title.fill("Arrumar a mesa");
+  await page.getByRole("button", { name: "Voltar para tarefas", exact: true }).click();
+  await expect(create).toBeFocused();
+  await create.click();
+  await expect(title).toHaveValue("Arrumar a mesa");
+  await page.getByLabel("Prazo (opcional)").fill("2026-12-18T17:30");
+  await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+  await expect(page.getByText("Tarefa salva neste dispositivo.", { exact: false })).toBeVisible();
+  await title.fill("Preparar a mochila");
+  await page.getByLabel("Prazo (opcional)").fill("");
+  await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Preparar a mochila", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Voltar para tarefas", exact: true }).click();
+
+  const task = page.locator("[data-task-id]").filter({ hasText: "Arrumar a mesa" });
+  const row = task.getByRole("button", { name: "Arrumar a mesa" });
+  await expect(row).toBeVisible();
+  await expect(task.getByRole("button", { name: "Editar tarefa" })).toBeHidden();
+  const capture = async (name: string) => {
+    if (process.env.QUESTIFY_VISUAL_CAPTURE === "1") {
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: `/tmp/opencode/questify-p06-visual/actual-${name}.png` });
+    }
+  };
+  await page.getByRole("button", { name: "Hoje", exact: true }).click();
+  await expect(page.locator("[data-task-id]")).toHaveCount(1);
+  await expect(row).toBeVisible();
+  const today = page.getByRole("button", { name: "Hoje", exact: true });
+  const pending = page.getByRole("button", { name: "Pendentes", exact: true });
+  await pending.click();
+  await expect(today).toHaveAttribute("aria-pressed", "false");
+  await expect(pending).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-task-id]")).toHaveCount(2);
+  await today.click();
+  await expect(pending).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("[data-task-id]")).toHaveCount(1);
+  await today.click();
+  await expect(page.locator("[data-task-id]")).toHaveCount(2);
+  await capture("list");
+  await page.getByRole("button", { name: "Trilha", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Trilha de tarefas" })).toBeVisible();
+  await expect(task).toHaveAttribute("aria-current", "step");
+  await expect(page.getByText("0 de 2 tarefas")).toBeVisible();
+  const nextAction = page.getByRole("button", { name: "Próxima pequena ação", exact: true });
+  const trail = page.getByRole("list", { name: "Trilha de tarefas" });
+  const actionBox = (await nextAction.boundingBox())!;
+  const trailBox = (await trail.boundingBox())!;
+  expect(actionBox.y + actionBox.height).toBeLessThanOrEqual(trailBox.y);
+  await capture("trail");
+  await nextAction.click();
+  await expect(row).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Detalhes da tarefa", level: 1 })).toBeFocused();
+  await expect(task.getByRole("button", { name: "Editar tarefa" })).toBeVisible();
+  await expect(task.getByRole("button", { name: "Começar tarefa" })).toHaveCount(0);
+  await capture("details");
+  await addSubtask(task, "Separar os pratos", "8");
+  const progress = task.getByRole("progressbar", { name: "Microtarefas concluídas" });
+  await expect(progress).toHaveAttribute("value", "0");
+  await expect(progress).toHaveAttribute("max", "1");
+  await expect(task.getByText("8 min", { exact: true })).toBeVisible();
+  await page.getByRole("heading", { name: "Microtarefas", level: 1 }).evaluate(node => node.scrollIntoView({ block: "start" }));
+  await capture("subtasks");
+  await backToTaskList(page);
+  await page.getByRole("button", { name: "Lista", exact: true }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole("heading", { name: "Gestão de tarefas", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Tarefas salvas" })).toBeVisible();
+  await capture("desktop");
 });
 
 test("valid_task_survives_reload", async ({ page }) => {
@@ -27,14 +179,15 @@ test("valid_task_survives_reload", async ({ page }) => {
   await page.getByLabel("Estimativa em minutos (opcional)").fill("15");
   await page.getByLabel("Prioridade (opcional)").selectOption("media");
   await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
-  const item = page.getByRole("list", { name: "Tarefas salvas" }).getByRole("listitem");
+  const item = page.locator("[data-task-id]");
   await expect(item).toHaveCount(1);
   const id = await item.getAttribute("data-task-id");
   await page.reload();
   await expect(item).toHaveAttribute("data-task-id", id!);
+  await openTaskDetails(item);
   await expect(item).toContainText("Lavar a louça");
   await expect(item).toContainText("Copos e pratos");
-  await expect(item).toContainText("Casa · Pendente");
+  await expect(item).toContainText("Casa");
   await expect(item).toContainText("15 min");
   await expect(item).toContainText("media");
   await expect(item).toContainText("10 XP + 5 folhas; comida");
@@ -99,10 +252,11 @@ test("visual_brand_and_companion_assets_survive_offline_reload", async ({ page, 
   await openGuest(page);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
-  await expect(page.getByRole("form", { name: "Nova tarefa" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "+ Criar tarefa" })).toBeVisible();
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByText("Sem conexão. Seus dados locais foram preservados.")).toBeVisible();
+  await openTaskEditor(page);
   for (const image of [
     page.locator(".app-header img"),
     page.getByRole("img", { name: "Panda acompanhando a criação da tarefa" })
@@ -146,7 +300,7 @@ test("offline_deadline_roundtrip", async ({ page, context }) => {
   await openGuest(page);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
-  await expect(page.getByRole("form", { name: "Nova tarefa" })).toBeVisible();
+  await openTaskEditor(page);
   await context.setOffline(true);
   await page.getByLabel("Título", { exact: true }).fill("Prazo offline");
   await page.getByLabel("Prazo (opcional)").fill("2026-11-01T18:00");
@@ -154,11 +308,13 @@ test("offline_deadline_roundtrip", async ({ page, context }) => {
   await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Tarefa salva neste dispositivo." })).toBeVisible();
   await page.reload();
-  const item = page.getByRole("list", { name: "Tarefas salvas" }).getByRole("listitem");
+  const item = page.locator("[data-task-id]");
+  await openTaskFilters(page);
   await page.getByLabel("Fuso de exibição").selectOption("America/Sao_Paulo");
   await expect(item).toContainText("18:00");
   await page.getByLabel("Fuso de exibição").selectOption("UTC");
   await expect(item).toContainText("21:00");
+  await openTaskDetails(item);
   await expect(item).toContainText("Aguardando sincronização");
   const saved = await readLocal(page);
   expect(saved.tasks).toEqual([expect.objectContaining({ due_at: "2026-11-01T21:00:00.000Z" })]);
@@ -196,6 +352,10 @@ async function saveTaskForSubtasks(page: Page, withDeadline = false) {
 }
 
 async function addSubtask(task: Locator, title: string, estimate?: string) {
+  await openTaskSubtasks(task);
+  if (!(await task.getByRole("form", { name: "Nova microtarefa" }).isVisible())) {
+    await task.getByRole("button", { name: "+ Adicionar microtarefa", exact: true }).click();
+  }
   await task.getByLabel("Título da microtarefa").fill(title);
   if (estimate) await task.getByLabel("Estimativa da microtarefa em minutos").fill(estimate);
   await task.getByRole("button", { name: "Adicionar microtarefa", exact: true }).click();
@@ -208,6 +368,7 @@ test("one_of_four_keeps_parent_pending", async ({ page, context }) => {
   const otherTab = await context.newPage();
   await otherTab.goto("/");
   const otherTask = otherTab.locator("[data-task-id]").filter({ hasText: "Organizar a cozinha" });
+  await openTaskSubtasks(otherTask);
   await expect(otherTask).toContainText("0/4 (0%)");
 
   const cups = task.getByRole("checkbox", { name: "Copos", exact: true });
@@ -215,9 +376,9 @@ test("one_of_four_keeps_parent_pending", async ({ page, context }) => {
   await expect(cups).toBeChecked();
   await expect(task).toContainText("1/4 (25%)");
   await expect(otherTask).toContainText("1/4 (25%)");
-  await expect(task).toContainText("Outros · Pendente");
   await expect(otherTask.getByRole("checkbox", { name: "Copos", exact: true })).toBeChecked();
-  const { commands } = await readLocal(page);
+  const { tasks, commands } = await readLocal(page);
+  expect(tasks).toEqual([expect.objectContaining({ status: "pending" })]);
   expect(commands).toHaveLength(6);
   expect(commands).toEqual(expect.arrayContaining([expect.objectContaining({ type: "task.create" })]));
   expect(commands.filter(command =>
@@ -238,6 +399,7 @@ test("order_estimates_persist", async ({ page, context }) => {
   await expect(steps.first()).toContainText("Pratos");
   await expect(moveCupsDown).toBeFocused();
   await page.reload();
+  await openTaskSubtasks(task);
   await expect(steps).toHaveCount(2);
   await expect(steps.nth(0)).toContainText("Pratos");
   await expect(steps.nth(0)).toContainText("12 min");
@@ -249,6 +411,8 @@ test("trail_list_match", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-18T12:00:00.000Z"));
   const task = await saveTaskForSubtasks(page, true);
   await addSubtask(task, "Copos");
+  await backToTaskList(page);
+  await openTaskEditor(page);
   for (const title of ["Ler um capítulo", "Guardar os livros"]) {
     await page.getByLabel("Título", { exact: true }).fill(title);
     await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
@@ -283,7 +447,6 @@ test("trail_list_match", async ({ page }) => {
   const trail = page.getByRole("list", { name: "Trilha de tarefas" });
   await expect(completed).toContainText("Concluída");
   await expect(task).toContainText("Atrasada");
-  await expect(task).toContainText("Progresso: 0/1 (0%)");
   const summaries = (view: Locator) => view.locator("[data-task-id]").evaluateAll(cards =>
     cards.map(card => ({ id: card.getAttribute("data-task-id"), text: (card as HTMLElement).innerText }))
   );
@@ -291,6 +454,9 @@ test("trail_list_match", async ({ page }) => {
   expect(expected).toHaveLength(3);
   await page.getByRole("button", { name: "Trilha", exact: true }).click();
   expect(await summaries(trail)).toEqual(expected);
+  await openTaskSubtasks(task);
+  await expect(task.getByText("Progresso: 0/1 (0%)", { exact: true })).toBeVisible();
+  await backToTaskList(page);
   await page.getByRole("button", { name: "Lista", exact: true }).click();
   expect(await summaries(list)).toEqual(expected);
 });
@@ -298,16 +464,20 @@ test("trail_list_match", async ({ page }) => {
 test("filters_next_action_reachable", async ({ page }) => {
   const task = await saveTaskForSubtasks(page);
   await addSubtask(task, "Copos");
+  await backToTaskList(page);
+  await openTaskEditor(page);
   await page.getByLabel("Título", { exact: true }).fill("Ler um capítulo");
   await page.getByLabel("Categoria (opcional)", { exact: true }).selectOption("estudo");
   await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Ler um capítulo" })).toBeVisible();
+  await openTaskFilters(page);
   await page.getByLabel("Filtrar por categoria").selectOption("other");
   await expect(page.getByRole("heading", { name: "Ler um capítulo" })).toHaveCount(0);
   await page.getByLabel("Buscar tarefas").fill("COZINHA");
   await page.getByRole("button", { name: "Trilha", exact: true }).click();
   await page.getByRole("button", { name: "Próxima pequena ação" }).click();
   await expect(task.getByRole("checkbox", { name: "Copos" })).toBeFocused();
+  await backToTaskList(page);
   await page.getByLabel("Buscar tarefas").fill("sem resultados");
   await expect(task).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Próxima pequena ação" })).toHaveCount(0);
@@ -316,6 +486,7 @@ test("filters_next_action_reachable", async ({ page }) => {
 test("destructive_cancel_preserves_task", async ({ page }) => {
   const task = await saveTaskForSubtasks(page);
   await addSubtask(task, "Copos");
+  await page.getByRole("button", { name: "Voltar aos detalhes" }).click();
   const before = await readLocal(page);
   for (const action of ["Arquivar", "Excluir"]) {
     const button = task.getByRole("button", { name: `${action} tarefa` });
@@ -341,6 +512,7 @@ test("edit_archive_and_delete_are_durable_offline", async ({ page, context }) =>
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
   await expect(task).toBeVisible();
+  await openTaskDetails(task);
   await context.setOffline(true);
   await task.getByRole("button", { name: "Editar tarefa" }).click();
   const dialog = page.getByRole("dialog", { name: "Editar tarefa" });
@@ -352,10 +524,13 @@ test("edit_archive_and_delete_are_durable_offline", async ({ page, context }) =>
   await page.getByRole("dialog", { name: "Arquivar tarefa?" }).getByRole("button", { name: "Arquivar", exact: true }).click();
   await expect(task).toHaveCount(0);
   await page.reload();
+  await openTaskFilters(page);
   await page.getByLabel("Filtrar por situação").selectOption("archived");
   await expect(task).toContainText("Cozinha e louças");
   await expect(task).toContainText("Arquivada");
+  await openTaskSubtasks(task);
   await expect(task).toContainText("Copos");
+  await page.getByRole("button", { name: "Voltar aos detalhes" }).click();
   await task.getByRole("button", { name: "Excluir tarefa" }).click();
   await page.getByRole("dialog", { name: "Excluir tarefa?" }).getByRole("button", { name: "Excluir", exact: true }).click();
   await expect(task).toHaveCount(0);
@@ -446,7 +621,7 @@ test("cross_tab_invalidation_clears_private_form_and_list_without_deleting", asy
   await page.getByLabel("Título", { exact: true }).fill("Rascunho privado");
   const other = await context.newPage();
   await other.goto("/");
-  await expect(other.getByRole("form", { name: "Nova tarefa" })).toBeVisible();
+  await expect(other.getByRole("button", { name: "+ Criar tarefa" })).toBeVisible();
   await other.evaluate(() => localStorage.setItem("questify-identity-invalidated", crypto.randomUUID()));
   await expect(page.getByText("Sessão alterada. Reconecte para continuar.")).toBeVisible();
   await expect(page.getByRole("form", { name: "Nova tarefa" })).toHaveCount(0);
@@ -469,6 +644,7 @@ test("offline_local_guest_survives_reload_without_forging_or_binding_identity", 
   await page.reload();
   await expect(page.getByText("Sem conexão. Nenhum dado local será apagado.")).toBeVisible();
   await page.getByRole("button", { name: "Continuar neste dispositivo", exact: true }).click();
+  await openTaskEditor(page);
   await page.getByLabel("Título", { exact: true }).fill("Convidado local");
   await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
   await expect(page.getByRole("list", { name: "Tarefas salvas" }).getByRole("listitem")).toHaveCount(1);
@@ -513,7 +689,7 @@ test("real_cross_tab_lock_serializes_save_before_pending_logout_check", async ({
   await openGuest(page);
   const other = await context.newPage();
   await other.goto("/");
-  await expect(other.getByRole("form", { name: "Nova tarefa" })).toBeVisible();
+  await openTaskEditor(other);
   await page.evaluate(() => new Promise<void>(acquired => {
     void navigator.locks.request("questify-identity", () => new Promise<void>(release => {
       (window as unknown as { releaseTaskLock: () => void }).releaseTaskLock = release;
@@ -571,7 +747,7 @@ test("task_api_responses_stay_out_of_public_cache", async ({ page }) => {
   await openGuest(page);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
-  await expect(page.getByRole("form", { name: "Nova tarefa" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "+ Criar tarefa" })).toBeVisible();
   const result = await page.evaluate(async () => {
     const bootstrap = await fetch("/v1/bootstrap", { cache: "no-store" }).then(response => response.json());
     const created = await fetch("/v1/tasks", { method: "POST", headers: {

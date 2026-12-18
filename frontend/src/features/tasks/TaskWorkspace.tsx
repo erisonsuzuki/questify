@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { categories, type LocalTask } from "./attributes";
 import { createTask, observeTasks } from "./repository";
 import { TaskPresentation } from "./TaskPresentation";
 import { TaskCard } from "./TaskCard";
+import { TaskDetails } from "./TaskDetails";
 import { TaskEditor } from "./TaskEditor";
-import { nextTask, visibleTasks, type TaskFilters } from "./task-navigation";
+import { TaskSubtasks } from "./TaskSubtasks";
+import { nextTask, taskDateFormatter, visibleTasks, type TaskFilters } from "./task-navigation";
+import curiousPanda from "../../brand/panda-curious.png";
 import "./tasks.css";
 
 export function TaskWorkspace() {
@@ -15,6 +18,14 @@ export function TaskWorkspace() {
   const [filters, setFilters] = useState<TaskFilters>({ query: "", category: "", date: "", status: "active" });
   const [now, setNow] = useState(Date.now);
   const [readFailed, setReadFailed] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [selection, setSelection] = useState<{ id: string; screen: "details" | "subtasks" } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ id: string; firstStep?: boolean } | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
+  const openedEditor = useRef(false);
+  const createButton = useRef<HTMLButtonElement>(null);
+  const selectedTask = tasks.find(task => task.id === selection?.id);
+  const screen = selectedTask ? selection?.screen : undefined;
 
   useEffect(() => observeTasks(next => {
     setTasks(next);
@@ -28,29 +39,99 @@ export function TaskWorkspace() {
     return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
   }, []);
 
+  useLayoutEffect(() => {
+    if (creating) document.getElementById("task-title")?.focus();
+    else if (openedEditor.current) createButton.current?.focus();
+  }, [creating]);
+
+  useLayoutEffect(() => {
+    if (!focusRequest) return;
+    const heading = document.getElementById("tasks-title");
+    const step = focusRequest.firstStep && document.getElementById("task-subtask-screen")?.querySelector<HTMLInputElement>(
+      'input[type="checkbox"]:not(:checked):not([aria-disabled="true"])'
+    );
+    const target = step || document.getElementById(focusRequest.id) || heading;
+    if (target === heading && screen) {
+      document.getElementById("task-screen-back")?.scrollIntoView({ block: "start" });
+      target?.focus({ preventScroll: true });
+    } else {
+      target?.focus();
+    }
+  }, [focusRequest, screen]);
+
   const visible = visibleTasks(tasks, filters, displayZone, now);
   const current = view === "trail" ? nextTask(visible) : undefined;
   const Collection = view === "trail" ? "ol" : "ul";
+  const today = taskDateFormatter(displayZone).format(now);
+  const todaySelected = filters.date === today && filters.status === "active";
+  const pendingSelected = !filters.date && filters.status === "pending";
+  const completedSelected = !filters.date && filters.status === "completed";
+  const completed = visible.filter(task => task.status === "completed").length;
+  const categoryCount = new Set(visible.map(task => task.category)).size;
 
-  function focusCurrent() {
-    const heading = document.getElementById(`task-heading-${current?.id}`);
-    const step = heading?.closest("[data-task-id]")?.querySelector<HTMLInputElement>(
-      'input[type="checkbox"]:not(:checked):not([aria-disabled="true"])'
-    );
-    (step ?? heading)?.focus();
+  function openTask(task: LocalTask, firstStep = false) {
+    setCreating(false);
+    const hasOpenStep = firstStep && task.subtasks?.some(step => !step.completed);
+    setSelection({ id: task.id, screen: hasOpenStep ? "subtasks" : "details" });
+    setFocusRequest({ id: "tasks-title", firstStep });
+  }
+
+  function returnToTasks(focusId: string) {
+    setSelection(null);
+    setFocusRequest({ id: focusId });
   }
 
   return <section aria-labelledby="tasks-title" className="tasks-workspace">
-    <h2 id="tasks-title">Tarefas</h2>
-    <p>Salvas neste dispositivo. A sincronização e a conclusão de tarefas ainda não estão disponíveis nesta etapa.</p>
-    <TaskPresentation><TaskEditor browserZone={browserZone} persist={createTask} /></TaskPresentation>
-    <div className="saved-tasks-card">
-      <h3 id="saved-tasks-heading" tabIndex={-1}>Tarefas salvas</h3>
-      {readFailed && <p role="alert">Não foi possível ler seus dados locais. Nenhum dado será apagado.</p>}
-      <div className="task-view-switch" role="group" aria-label="Visualização">
-        <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>Lista</button>
-        <button type="button" aria-pressed={view === "trail"} onClick={() => setView("trail")}>Trilha</button>
+    {screen && <button id="task-screen-back" type="button" className="task-secondary task-screen-back" onClick={() => {
+      if (screen === "subtasks" && selectedTask) {
+        setSelection({ id: selectedTask.id, screen: "details" });
+        setFocusRequest({ id: "task-view-subtasks" });
+      } else {
+        returnToTasks(`task-open-${selectedTask?.id}`);
+      }
+    }}>{screen === "subtasks" ? "Voltar aos detalhes" : "Voltar para tarefas"}</button>}
+    <h1 id="tasks-title" className="tasks-screen-title" tabIndex={-1}>{screen === "subtasks" ? "Microtarefas"
+      : screen === "details" ? "Detalhes da tarefa" : creating ? "Nova tarefa" : view === "trail" ? "Trilha de tarefas" : <>
+      <span className="tasks-title-mobile">Minhas tarefas</span>
+      <span className="tasks-title-desktop">Gestão de tarefas</span>
+    </>}</h1>
+    {!screen && <p>Salvas neste dispositivo. A sincronização e a conclusão de tarefas ainda não estão disponíveis nesta etapa.</p>}
+    <div className="task-create" hidden={Boolean(screen) || !creating}>
+      <button type="button" className="task-secondary" onClick={() => setCreating(false)}>Voltar para tarefas</button>
+      <TaskPresentation><TaskEditor browserZone={browserZone} persist={createTask} /></TaskPresentation>
+    </div>
+    {selectedTask && <div className="task-focused-content" data-task-id={selectedTask.id} key={selectedTask.id}>
+      {screen === "details" && <TaskDetails task={selectedTask} zone={displayZone} onSubtasks={() => {
+        setSelection({ id: selectedTask.id, screen: "subtasks" });
+        setFocusRequest({ id: "tasks-title" });
+      }} onRemoved={() => returnToTasks("saved-tasks-heading")} />}
+      <div id="task-subtask-screen" hidden={screen !== "subtasks"}>
+        <TaskSubtasks task={selectedTask} />
       </div>
+    </div>}
+    {!selectedTask && <div className="saved-tasks-card">
+      <div className="task-browser-header">
+        <h2 id="saved-tasks-heading" tabIndex={-1}>Tarefas salvas</h2>
+        <div className="task-view-switch" role="group" aria-label="Visualização">
+          <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>Lista</button>
+          <button type="button" aria-pressed={view === "trail"} onClick={() => setView("trail")}>Trilha</button>
+        </div>
+        <button type="button" ref={createButton} hidden={creating} onClick={() => {
+          openedEditor.current = true;
+          setCreating(true);
+        }}>+ Criar tarefa</button>
+      </div>
+      {readFailed && <p role="alert">Não foi possível ler seus dados locais. Nenhum dado será apagado.</p>}
+      <div className="task-quick-filters" role="group" aria-label="Filtros rápidos">
+        <button type="button" aria-pressed={todaySelected}
+          onClick={() => setFilters({ ...filters, date: todaySelected ? "" : today, status: "active" })}>Hoje</button>
+        <button type="button" aria-pressed={pendingSelected}
+          onClick={() => setFilters({ ...filters, date: "", status: pendingSelected ? "active" : "pending" })}>Pendentes</button>
+        <button type="button" aria-pressed={completedSelected}
+          onClick={() => setFilters({ ...filters, date: "", status: completedSelected ? "active" : "completed" })}>Concluídas</button>
+      </div>
+      <details className="task-filter-panel" open={showFilters} onToggle={event => setShowFilters(event.currentTarget.open)}>
+        <summary>Filtros e busca</summary>
       <div className="task-filters">
         <div><label htmlFor="task-search">Buscar tarefas</label>
           <input id="task-search" type="search" value={filters.query}
@@ -76,12 +157,23 @@ export function TaskWorkspace() {
             {[...new Set([browserZone, "America/Sao_Paulo", "UTC"])].map(value => <option key={value} value={value}>{value}</option>)}
           </select></div>
       </div>
-      {current && <button type="button" onClick={focusCurrent}>Próxima pequena ação</button>}
+      </details>
+      {view === "trail" && visible.length > 0 && <div className="task-trail-summary">
+        <div>
+          <h3>Seu progresso</h3>
+          <p>{completed} de {visible.length} tarefas · {categoryCount} {categoryCount === 1 ? "categoria" : "categorias"}</p>
+          <progress value={completed} max={visible.length} aria-label="Tarefas concluídas nesta visão" />
+        </div>
+        <img src={curiousPanda} alt="" width="80" height="80" />
+      </div>}
+      {current && <button type="button" className="task-next-action" onClick={() => openTask(current, true)}>Próxima pequena ação</button>}
       <Collection className={`saved-tasks${view === "trail" ? " task-trail" : ""}`}
         aria-label={view === "trail" ? "Trilha de tarefas" : "Tarefas salvas"} role="list">
-        {visible.map(task => <TaskCard key={task.id} task={task} zone={displayZone} now={now} current={task.id === current?.id} />)}
+        {visible.map((task, index) => <TaskCard key={task.id} task={task} zone={displayZone} now={now}
+          current={task.id === current?.id} position={view === "trail" ? index + 1 : undefined}
+          onOpen={() => openTask(task)} />)}
       </Collection>
       {visible.length === 0 && <p>{tasks.length === 0 ? "Nenhuma tarefa salva neste espaço." : "Nenhuma tarefa corresponde aos filtros."}</p>}
-    </div>
+    </div>}
   </section>;
 }

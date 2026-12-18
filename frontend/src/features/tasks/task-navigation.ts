@@ -19,11 +19,13 @@ function searchText(value: string): string {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
 }
 
+export function taskDateFormatter(zone: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" });
+}
+
 export function visibleTasks(tasks: LocalTask[], filters: TaskFilters, zone: string, now: number): LocalTask[] {
   const query = searchText(filters.query.trim());
-  const date = filters.date && new Intl.DateTimeFormat("sv-SE", {
-    timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit"
-  });
+  const date = filters.date && taskDateFormatter(zone);
   return tasks.filter(task => {
     const status = taskDisplayStatus(task, now);
     const matchesStatus = filters.status === "active" ? status !== "archived"

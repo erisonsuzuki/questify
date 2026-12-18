@@ -6,7 +6,7 @@ import { TaskEditor } from "./TaskEditor";
 const labels = { edit: "Editar", archive: "Arquivar", delete: "Excluir" } as const;
 type Action = keyof typeof labels;
 
-export function TaskActions({ task }: { task: LocalTask }) {
+export function TaskActions({ task, onRemoved }: { task: LocalTask; onRemoved: () => void }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -29,7 +29,6 @@ export function TaskActions({ task }: { task: LocalTask }) {
   function restoreFocus() {
     setRequest(null);
     if (opener.current?.isConnected) opener.current.focus();
-    else document.getElementById("saved-tasks-heading")?.focus();
   }
 
   async function confirm(action: "archive" | "delete", snapshot: LocalTask) {
@@ -41,7 +40,7 @@ export function TaskActions({ task }: { task: LocalTask }) {
       await changeTaskLifecycle(snapshot.id, snapshot.version, action);
       opener.current = null;
       close();
-      document.getElementById("saved-tasks-heading")?.focus();
+      onRemoved();
     } catch (failure) {
       setError(failure instanceof Error && failure.message === "stale_task_version"
         ? "A tarefa mudou em outra aba. Feche e tente novamente."
@@ -55,7 +54,7 @@ export function TaskActions({ task }: { task: LocalTask }) {
   const actions: Action[] = task.archived_at ? ["delete"] : ["edit", "archive", "delete"];
   return <>
     <div className="task-actions">
-      {actions.map(action => <button key={action} type="button" aria-haspopup="dialog"
+      {actions.map(action => <button key={action} type="button" className="task-secondary" aria-haspopup="dialog"
         onClick={event => {
           opener.current = event.currentTarget;
           setError("");

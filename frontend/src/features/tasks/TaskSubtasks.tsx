@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { TaskInputError, type LocalTask } from "./attributes";
 import { changeSubtasks, type SubtaskChange } from "./repository";
 
@@ -10,6 +10,8 @@ export function TaskSubtasks({ task }: { task: LocalTask }) {
   const previewDialog = useRef<HTMLDialogElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const saving = useRef(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
   const [estimate, setEstimate] = useState("");
   const [busy, setBusy] = useState(false);
@@ -18,6 +20,10 @@ export function TaskSubtasks({ task }: { task: LocalTask }) {
   const archived = Boolean(task.archived_at);
   const completed = subtasks.filter(step => step.completed).length;
   const percentage = subtasks.length === 0 ? 0 : Math.round(completed * 100 / subtasks.length);
+
+  useLayoutEffect(() => {
+    if (adding) titleField.current?.focus();
+  }, [adding]);
 
   async function apply(change: SubtaskChange) {
     if (saving.current) return;
@@ -53,20 +59,26 @@ export function TaskSubtasks({ task }: { task: LocalTask }) {
   }
 
   return <div className="task-subtasks">
-    <h4>Microtarefas</h4>
-    {subtasks.length > 0 && <>
-      <p role="status">Progresso: {completed}/{subtasks.length} ({percentage}%)</p>
-      <ol className="subtask-list" aria-label="Microtarefas">
+    <div className="subtask-progress">
+      <h2>{task.title}</h2>
+      {subtasks.length > 0 ? <>
+        <p role="status">Progresso: {completed}/{subtasks.length} ({percentage}%)</p>
+        <progress value={completed} max={subtasks.length} aria-label="Microtarefas concluídas" />
+      </> : <p>Nenhuma microtarefa adicionada.</p>}
+    </div>
+    {subtasks.length > 0 &&
+      <ol className="subtask-list" aria-label="Microtarefas" role="list">
         {subtasks.map((step, index) => <li key={step.id}>
           <label className="subtask-toggle">
             <input type="checkbox" checked={step.completed} disabled={archived} aria-disabled={busy || archived}
+              aria-describedby={step.estimate_minutes === null ? undefined : `${id}-estimate-${step.id}`}
               onChange={event => { void apply({
                 type: "set_completed", id: step.id, completed: event.currentTarget.checked
               }); }} />
             <span>{step.title}</span>
           </label>
-          {step.estimate_minutes !== null && <p>{step.estimate_minutes} min</p>}
-          {!archived && <div className="subtask-order">
+          {step.estimate_minutes !== null && <p id={`${id}-estimate-${step.id}`}>{step.estimate_minutes} min</p>}
+          {!archived && subtasks.length > 1 && <div className="subtask-order">
             <button type="button" aria-label={`Subir: ${step.title}`} aria-disabled={busy || index === 0}
               onClick={() => { if (index > 0) void apply({ type: "move", id: step.id, direction: -1 }); }}>Subir</button>
             <button type="button" aria-label={`Descer: ${step.title}`}
@@ -74,9 +86,10 @@ export function TaskSubtasks({ task }: { task: LocalTask }) {
               onClick={() => { if (index < subtasks.length - 1) void apply({ type: "move", id: step.id, direction: 1 }); }}>Descer</button>
           </div>}
         </li>)}
-      </ol>
-    </>}
-    {!archived && <form aria-label="Nova microtarefa" noValidate onSubmit={add}>
+      </ol>}
+    {!archived && <button type="button" className="task-secondary subtask-add-button" ref={addButton}
+      aria-expanded={adding} aria-controls={`${id}-form`} onClick={() => setAdding(!adding)}>+ Adicionar microtarefa</button>}
+    {!archived && <form id={`${id}-form`} aria-label="Nova microtarefa" hidden={!adding} noValidate onSubmit={add}>
       <label htmlFor={`${id}-title`}>Título da microtarefa</label>
       <input id={`${id}-title`} ref={titleField} value={title} required readOnly={busy}
         aria-invalid={error?.field === "title"} aria-describedby={error?.field === "title" ? `${id}-error` : undefined}
@@ -88,6 +101,10 @@ export function TaskSubtasks({ task }: { task: LocalTask }) {
         onChange={event => setEstimate(event.target.value)} />
       {error && <p id={`${id}-error`} role="alert">{error.message}</p>}
       <button type="submit" disabled={busy}>Adicionar microtarefa</button>
+      <button type="button" className="task-secondary" disabled={busy} onClick={() => {
+        setAdding(false);
+        addButton.current?.focus();
+      }}>Cancelar</button>
     </form>}
     {!archived && completed < subtasks.length && <>
       <button type="button" className="completion-preview" ref={previewButton} aria-haspopup="dialog"

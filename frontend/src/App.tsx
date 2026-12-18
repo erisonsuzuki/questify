@@ -110,9 +110,7 @@ export function App() {
         <p className="sidebar-tagline">Pequenas missões, dias mais leves.</p>
       </aside>
       <main id="conteudo" className="app-main">
-        <div className="page-heading">
-          <h1>{tasksAvailable ? "Nova tarefa" : "Um passo de cada vez."}</h1>
-        </div>
+        {!tasksAvailable && <div className="page-heading"><h1>Um passo de cada vez.</h1></div>}
         <section id="jornada" aria-labelledby="foundation-title"
           className={tasksAvailable ? "session-card session-card-compact" : "session-card"}>
           <div>
