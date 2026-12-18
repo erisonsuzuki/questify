@@ -5,6 +5,7 @@ import {
 } from "./attributes";
 import { createTask, observeTasks } from "./repository";
 import { TaskPresentation } from "./TaskPresentation";
+import { TaskSubtasks } from "./TaskSubtasks";
 import "./tasks.css";
 
 export function TaskWorkspace() {
@@ -122,6 +123,7 @@ export function TaskWorkspace() {
           <p>{categories[task.category]} · Pendente · {deadlineLabel(task.due_at, displayZone)}</p>
           <p>Estimativa: {task.estimate_minutes === null ? "não informada" : `${task.estimate_minutes} min`}; prioridade: {task.priority ?? "não informada"}</p>
           <p className="reward-preview">{rewardPreview(task.category)}</p><p>Aguardando sincronização</p>
+          <TaskSubtasks task={task} />
         </li>)}
       </ul>
       {tasks.length === 0 && <p>Nenhuma tarefa salva neste espaço.</p>}

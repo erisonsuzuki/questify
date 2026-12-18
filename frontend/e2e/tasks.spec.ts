@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 async function openGuest(page: Page) {
   await page.goto("/");
@@ -182,6 +182,87 @@ async function readLocal(page: Page) {
     } finally { database.close(); }
   });
 }
+
+async function saveTaskForSubtasks(page: Page) {
+  await openGuest(page);
+  await page.getByLabel("Título", { exact: true }).fill("Organizar a cozinha");
+  await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+  return page.locator("[data-task-id]").filter({ hasText: "Organizar a cozinha" });
+}
+
+async function addSubtask(task: Locator, title: string, estimate?: string) {
+  await task.getByLabel("Título da microtarefa").fill(title);
+  if (estimate) await task.getByLabel("Estimativa da microtarefa em minutos").fill(estimate);
+  await task.getByRole("button", { name: "Adicionar microtarefa", exact: true }).click();
+  await expect(task.getByRole("checkbox", { name: title, exact: true })).toBeVisible();
+}
+
+test("one_of_four_keeps_parent_pending", async ({ page, context }) => {
+  const task = await saveTaskForSubtasks(page);
+  for (const title of ["Pratos", "Copos", "Talheres", "Panelas"]) await addSubtask(task, title);
+  const otherTab = await context.newPage();
+  await otherTab.goto("/");
+  const otherTask = otherTab.locator("[data-task-id]").filter({ hasText: "Organizar a cozinha" });
+  await expect(otherTask).toContainText("0/4 (0%)");
+
+  const cups = task.getByRole("checkbox", { name: "Copos", exact: true });
+  await cups.click();
+  await expect(cups).toBeChecked();
+  await expect(task).toContainText("1/4 (25%)");
+  await expect(otherTask).toContainText("1/4 (25%)");
+  await expect(task).toContainText("Outros · Pendente");
+  await expect(otherTask.getByRole("checkbox", { name: "Copos", exact: true })).toBeChecked();
+  const { commands } = await readLocal(page);
+  expect(commands).toHaveLength(6);
+  expect(commands).toEqual(expect.arrayContaining([expect.objectContaining({ type: "task.create" })]));
+  expect(commands.filter(command =>
+    (command as { type: string }).type === "task.subtasks.replace")).toHaveLength(5);
+});
+
+test("order_estimates_persist", async ({ page, context }) => {
+  const task = await saveTaskForSubtasks(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect(task).toBeVisible();
+  await addSubtask(task, "Copos", "5");
+  await addSubtask(task, "Pratos", "12");
+  await context.setOffline(true);
+  const moveCupsDown = task.getByRole("button", { name: "Descer: Copos" });
+  await moveCupsDown.press("Space");
+  const steps = task.getByRole("list", { name: "Microtarefas" }).getByRole("listitem");
+  await expect(steps.first()).toContainText("Pratos");
+  await expect(moveCupsDown).toBeFocused();
+  await page.reload();
+  await expect(steps).toHaveCount(2);
+  await expect(steps.nth(0)).toContainText("Pratos");
+  await expect(steps.nth(0)).toContainText("12 min");
+  await expect(steps.nth(1)).toContainText("Copos");
+  await expect(steps.nth(1)).toContainText("5 min");
+});
+
+test("cancel_confirmation_is_noop", async ({ page }) => {
+  const task = await saveTaskForSubtasks(page);
+  await addSubtask(task, "Copos");
+  const before = await readLocal(page);
+  const opener = task.getByRole("button", { name: "Prévia de conclusão" });
+  const dialog = page.getByRole("dialog", { name: "Concluir mesmo com passos pendentes?" });
+  const cancel = dialog.getByRole("button", { name: "Cancelar" });
+
+  await expect(opener).toBeVisible();
+  await opener.click();
+  await expect(dialog).toBeVisible();
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  await opener.press("Enter");
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+  expect(await readLocal(page)).toEqual(before);
+});
 
 test("rapid_save_creates_one_task_and_one_intention", async ({ page }) => {
   await openGuest(page);

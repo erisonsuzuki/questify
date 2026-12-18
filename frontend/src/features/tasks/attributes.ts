@@ -19,20 +19,31 @@ export interface LocalTask extends TaskAttributes {
   version: 0;
   created_at: string;
   sync_status: "pending";
+  subtasks?: Subtask[];
+  subtasks_revision?: number;
 }
 
-export interface TaskIntention {
+export interface Subtask {
+  id: string;
+  title: string;
+  estimate_minutes: number | null;
+  completed: boolean;
+}
+
+interface IntentionEnvelope {
   schema_version: 1;
   event_id: string;
   namespace: string;
   user_id: string | null;
-  type: "task.create";
   entity_id: string;
   occurred_at: string;
-  expected_version: 0;
-  payload: TaskAttributes;
   state: "pending";
 }
+
+export type TaskIntention = IntentionEnvelope & (
+  | { type: "task.create"; expected_version: 0; payload: TaskAttributes }
+  | { type: "task.subtasks.replace"; expected_version: number; payload: { subtasks: Subtask[] } }
+);
 
 function wallAt(instant: number, zone: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -93,11 +104,22 @@ export class TaskInputError extends Error {
 
 export const codePoints = (value: string): number => Array.from(value).length;
 
-export function validateTask(value: TaskAttributes): TaskAttributes {
-  const title = value.title.trim();
+export function validateTitle(value: string): string {
+  const title = value.trim();
   if (!title || codePoints(title) > 120) {
     throw new TaskInputError("title", "Informe um título de 1 a 120 caracteres.");
   }
+  return title;
+}
+
+export function validateEstimate(value: number | null): void {
+  if (value !== null && (!Number.isInteger(value) || value < 1 || value > 2_147_483_647)) {
+    throw new TaskInputError("estimate_minutes", "Informe uma estimativa inteira e positiva em minutos.");
+  }
+}
+
+export function validateTask(value: TaskAttributes): TaskAttributes {
+  const title = validateTitle(value.title);
   if (codePoints(value.description) > 10_000) {
     throw new TaskInputError("description", "Use até 10.000 caracteres na descrição.");
   }
@@ -108,10 +130,7 @@ export function validateTask(value: TaskAttributes): TaskAttributes {
       !Number.isFinite(Date.parse(value.due_at)) || new Date(value.due_at).toISOString() !== value.due_at)) {
     throw new TaskInputError("due_at", "Confira a data e o horário.");
   }
-  if (value.estimate_minutes !== null && (!Number.isInteger(value.estimate_minutes) ||
-      value.estimate_minutes < 1 || value.estimate_minutes > 2_147_483_647)) {
-    throw new TaskInputError("estimate_minutes", "Informe uma estimativa inteira e positiva em minutos.");
-  }
+  validateEstimate(value.estimate_minutes);
   if (value.priority !== null && !["baixa", "media", "alta"].includes(value.priority)) {
     throw new TaskInputError("priority", "Escolha uma prioridade válida.");
   }

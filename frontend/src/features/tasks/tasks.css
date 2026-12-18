@@ -45,8 +45,28 @@
 
 .saved-tasks-card { margin-top: var(--q-space-6); }
 .saved-tasks { display: grid; gap: var(--q-space-4); list-style: none; padding: 0; }
-.saved-tasks li { border: 1px solid var(--q-border); border-radius: var(--q-radius-md); padding: var(--q-space-4); }
-.saved-tasks li > :last-child { margin-bottom: 0; }
+.saved-tasks > li { border: 1px solid var(--q-border); border-radius: var(--q-radius-md); padding: var(--q-space-4); }
+.saved-tasks > li > :last-child { margin-bottom: 0; }
+.task-subtasks { margin-top: var(--q-space-4); }
+.task-subtasks form { display: grid; gap: var(--q-space-2); justify-items: stretch; }
+.subtask-list { padding-inline-start: var(--q-space-6); }
+.subtask-list li { padding-block: var(--q-space-2); }
+.task-subtasks .subtask-toggle { display: flex; align-items: center; gap: var(--q-space-2); }
+.tasks-workspace .subtask-toggle input { flex: none; width: var(--q-control-size); padding: 0; }
+.subtask-toggle span { min-width: 0; overflow-wrap: anywhere; }
+.subtask-order { display: flex; flex-wrap: wrap; gap: var(--q-space-2); }
+.subtask-order [aria-disabled="true"] { opacity: .6; cursor: default; }
+.completion-preview { margin-top: var(--q-space-2); }
+.completion-preview-dialog {
+  width: min(30rem, calc(100% - 2 * var(--q-space-4)));
+  padding: var(--q-space-6);
+  border: 1px solid var(--q-border);
+  border-radius: var(--q-radius-lg);
+  background: var(--q-cream);
+  color: var(--q-ink);
+}
+.completion-preview-dialog h4 { margin-top: 0; }
+.completion-preview-dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .task-companion { display: none; }
 
 @media (min-width: 768px) {

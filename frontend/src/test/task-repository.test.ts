@@ -4,7 +4,7 @@ import {
   BoundaryDatabase, boundaryDatabase as db, beginLocalGuest, beginGuest, currentScope,
   refreshIdentity, restoreLocalScope, logoutEmptyFoundation
 } from "../boundary";
-import { createTask, listTasks } from "../features/tasks/repository";
+import { changeSubtasks, createTask, listTasks, observeTasks, type SubtaskChange } from "../features/tasks/repository";
 import type { TaskAttributes } from "../features/tasks/attributes";
 
 const input = (): TaskAttributes => ({
@@ -72,6 +72,59 @@ it("outbox_failure_rolls_back_projection", async () => {
   await expect(createTask(input())).rejects.toThrow("synthetic storage failure");
   expect(await db.tasks.where("namespace").equals(namespace).count()).toBe(0);
   expect(await db.outbox.where("namespace").equals(namespace).count()).toBe(0);
+});
+
+it("persists ordered subtasks on a P04 row with versioned intentions", async () => {
+  const task = await createTask(input());
+  expect(await db.tasks.get([namespace, task.id])).not.toHaveProperty("subtasks");
+  const change = (value: SubtaskChange) => changeSubtasks(task.id, value);
+
+  await change({ type: "add", title: " Copos ", estimate_minutes: 5 });
+  await change({ type: "add", title: "Pratos", estimate_minutes: null });
+  const [cups, plates] = (await listTasks())[0].subtasks!;
+  await change({ type: "move", id: plates.id, direction: -1 });
+  await change({ type: "set_completed", id: cups.id, completed: true });
+  await change({ type: "set_completed", id: cups.id, completed: true });
+  await change({ type: "move", id: plates.id, direction: -1 });
+
+  const subtasks = [plates, { ...cups, title: "Copos", estimate_minutes: 5, completed: true }];
+  expect((await listTasks())[0]).toMatchObject({ status: "pending", version: 0, subtasks_revision: 4, subtasks });
+  const commands = await db.outbox.where("namespace").equals(namespace).toArray();
+  expect(commands).toHaveLength(5);
+  expect(commands).toContainEqual(expect.objectContaining({
+    entity_id: task.id, type: "task.subtasks.replace", expected_version: 3, payload: { subtasks }
+  }));
+});
+
+it("rejects invalid subtasks and rolls back a failed subtask outbox write", async () => {
+  const task = await createTask(input());
+  const change = (title: string, estimate_minutes: number) =>
+    changeSubtasks(task.id, { type: "add", title, estimate_minutes });
+  await expect(change(" ", 5)).rejects.toThrow("título");
+  await expect(change("x".repeat(121), 5)).rejects.toThrow("título");
+  await expect(change("Copos", 1.5)).rejects.toThrow("estimativa");
+  await expect(changeSubtasks(crypto.randomUUID(), {
+    type: "add", title: "Copos", estimate_minutes: null
+  })).rejects.toThrow("task_not_found");
+  vi.spyOn(db.outbox, "add").mockRejectedValueOnce(new Error("synthetic storage failure"));
+  await expect(change("Copos", 5)).rejects.toThrow("synthetic storage failure");
+  expect(await db.tasks.get([namespace, task.id])).toEqual(task);
+  expect(await db.outbox.where("namespace").equals(namespace).count()).toBe(1);
+});
+
+it("observes an in-place task update in the active namespace", async () => {
+  const task = await createTask(input());
+  const next = vi.fn();
+  const failed = vi.fn();
+  const stop = observeTasks(next, failed);
+  try {
+    await vi.waitFor(() => expect(next).toHaveBeenLastCalledWith([task]));
+    await db.tasks.update([namespace, task.id], { title: "Título atualizado" });
+    await vi.waitFor(() => expect(next).toHaveBeenLastCalledWith([
+      { ...task, title: "Título atualizado" }
+    ]));
+    expect(failed).not.toHaveBeenCalled();
+  } finally { stop(); }
 });
 
 it("pending_work_prevents_logout_and_sealing_hides_without_deleting", async () => {
