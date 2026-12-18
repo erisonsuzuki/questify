@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_10_25_000100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_000100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -80,6 +80,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_25_000100) do
     t.integer "lock_version", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "archived_at"
     t.index ["user_id", "created_at", "id"], name: "index_tasks_on_user_id_and_created_at_and_id"
     t.index ["user_id"], name: "index_tasks_on_user_id"
     t.check_constraint "category::text = ANY (ARRAY['casa'::character varying, 'autocuidado'::character varying, 'rotina'::character varying, 'estudo'::character varying, 'trabalho'::character varying, 'exercicio'::character varying, 'projetos'::character varying, 'other'::character varying]::text[])", name: "tasks_category"

@@ -183,9 +183,14 @@ async function readLocal(page: Page) {
   });
 }
 
-async function saveTaskForSubtasks(page: Page) {
+async function saveTaskForSubtasks(page: Page, withDeadline = false) {
   await openGuest(page);
   await page.getByLabel("Título", { exact: true }).fill("Organizar a cozinha");
+  if (withDeadline) {
+    await page.getByLabel("Prazo (opcional)").fill("2026-11-01T01:30");
+    await page.getByLabel("Fuso horário do prazo").fill("America/New_York");
+    await page.getByLabel("Ocorrência do horário repetido").selectOption("2026-11-01T06:30:00.000Z");
+  }
   await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
   return page.locator("[data-task-id]").filter({ hasText: "Organizar a cozinha" });
 }
@@ -238,6 +243,128 @@ test("order_estimates_persist", async ({ page, context }) => {
   await expect(steps.nth(0)).toContainText("12 min");
   await expect(steps.nth(1)).toContainText("Copos");
   await expect(steps.nth(1)).toContainText("5 min");
+});
+
+test("trail_list_match", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-18T12:00:00.000Z"));
+  const task = await saveTaskForSubtasks(page, true);
+  await addSubtask(task, "Copos");
+  for (const title of ["Ler um capítulo", "Guardar os livros"]) {
+    await page.getByLabel("Título", { exact: true }).fill(title);
+    await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  }
+  const completed = page.locator("[data-task-id]").filter({ hasText: "Guardar os livros" });
+  const completedId = (await completed.getAttribute("data-task-id"))!;
+  // P07 exposes completion; P06 only renders the persisted status.
+  await page.evaluate(async id => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open("questify-boundary");
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction("tasks", "readwrite");
+        const store = transaction.objectStore("tasks");
+        const read = store.getAll();
+        read.onsuccess = () => {
+          const row = read.result.find(task => task.id === id);
+          if (row) store.put({ ...row, status: "completed" });
+          else transaction.abort();
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error ?? new Error("Fixture task not found"));
+      });
+    } finally { db.close(); }
+  }, completedId);
+  await page.reload();
+  const list = page.getByRole("list", { name: "Tarefas salvas" });
+  const trail = page.getByRole("list", { name: "Trilha de tarefas" });
+  await expect(completed).toContainText("Concluída");
+  await expect(task).toContainText("Atrasada");
+  await expect(task).toContainText("Progresso: 0/1 (0%)");
+  const summaries = (view: Locator) => view.locator("[data-task-id]").evaluateAll(cards =>
+    cards.map(card => ({ id: card.getAttribute("data-task-id"), text: (card as HTMLElement).innerText }))
+  );
+  const expected = await summaries(list);
+  expect(expected).toHaveLength(3);
+  await page.getByRole("button", { name: "Trilha", exact: true }).click();
+  expect(await summaries(trail)).toEqual(expected);
+  await page.getByRole("button", { name: "Lista", exact: true }).click();
+  expect(await summaries(list)).toEqual(expected);
+});
+
+test("filters_next_action_reachable", async ({ page }) => {
+  const task = await saveTaskForSubtasks(page);
+  await addSubtask(task, "Copos");
+  await page.getByLabel("Título", { exact: true }).fill("Ler um capítulo");
+  await page.getByLabel("Categoria (opcional)", { exact: true }).selectOption("estudo");
+  await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Ler um capítulo" })).toBeVisible();
+  await page.getByLabel("Filtrar por categoria").selectOption("other");
+  await expect(page.getByRole("heading", { name: "Ler um capítulo" })).toHaveCount(0);
+  await page.getByLabel("Buscar tarefas").fill("COZINHA");
+  await page.getByRole("button", { name: "Trilha", exact: true }).click();
+  await page.getByRole("button", { name: "Próxima pequena ação" }).click();
+  await expect(task.getByRole("checkbox", { name: "Copos" })).toBeFocused();
+  await page.getByLabel("Buscar tarefas").fill("sem resultados");
+  await expect(task).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Próxima pequena ação" })).toHaveCount(0);
+});
+
+test("destructive_cancel_preserves_task", async ({ page }) => {
+  const task = await saveTaskForSubtasks(page);
+  await addSubtask(task, "Copos");
+  const before = await readLocal(page);
+  for (const action of ["Arquivar", "Excluir"]) {
+    const button = task.getByRole("button", { name: `${action} tarefa` });
+    await expect(button).toBeVisible();
+    await button.click();
+    const dialog = page.getByRole("dialog", { name: `${action} tarefa?` });
+    await expect(dialog).toContainText("Organizar a cozinha");
+    const cancel = dialog.getByRole("button", { name: "Cancelar" });
+    await expect(cancel).toBeFocused();
+    if (action === "Arquivar") await cancel.click();
+    else await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+    expect(await readLocal(page)).toEqual(before);
+  }
+});
+
+test("edit_archive_and_delete_are_durable_offline", async ({ page, context }) => {
+  const original = await saveTaskForSubtasks(page, true);
+  await addSubtask(original, "Copos", "8");
+  const id = (await original.getAttribute("data-task-id"))!;
+  const task = page.locator(`[data-task-id="${id}"]`);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect(task).toBeVisible();
+  await context.setOffline(true);
+  await task.getByRole("button", { name: "Editar tarefa" }).click();
+  const dialog = page.getByRole("dialog", { name: "Editar tarefa" });
+  await expect(dialog.getByLabel("Ocorrência do horário repetido")).toHaveValue("2026-11-01T06:30:00.000Z");
+  await dialog.getByLabel("Título", { exact: true }).fill("Cozinha e louças");
+  await dialog.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(task.getByRole("heading", { name: "Cozinha e louças" })).toBeVisible();
+  await task.getByRole("button", { name: "Arquivar tarefa" }).click();
+  await page.getByRole("dialog", { name: "Arquivar tarefa?" }).getByRole("button", { name: "Arquivar", exact: true }).click();
+  await expect(task).toHaveCount(0);
+  await page.reload();
+  await page.getByLabel("Filtrar por situação").selectOption("archived");
+  await expect(task).toContainText("Cozinha e louças");
+  await expect(task).toContainText("Arquivada");
+  await expect(task).toContainText("Copos");
+  await task.getByRole("button", { name: "Excluir tarefa" }).click();
+  await page.getByRole("dialog", { name: "Excluir tarefa?" }).getByRole("button", { name: "Excluir", exact: true }).click();
+  await expect(task).toHaveCount(0);
+  expect(await readLocal(page)).toMatchObject({ tasks: [], commands: expect.arrayContaining([
+    expect.objectContaining({ type: "task.edit", entity_id: id, expected_version: 0,
+      payload: expect.objectContaining({ due_at: "2026-11-01T06:30:00.000Z" }) }),
+    expect.objectContaining({ type: "task.archive", entity_id: id, expected_version: 1 }),
+    expect.objectContaining({ type: "task.delete", entity_id: id, expected_version: 2 })
+  ]) });
 });
 
 test("cancel_confirmation_is_noop", async ({ page }) => {

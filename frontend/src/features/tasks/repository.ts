@@ -60,6 +60,48 @@ export async function createTask(input: TaskAttributes): Promise<LocalTask> {
   });
 }
 
+async function loadTask(key: [string, string], expectedVersion?: number): Promise<LocalTask> {
+  const task = await db.tasks.get(key);
+  if (!task) throw new Error("task_not_found");
+  if (expectedVersion !== undefined && task.version !== expectedVersion) throw new Error("stale_task_version");
+  return task;
+}
+
+export async function editTask(taskId: string, expectedVersion: number, input: TaskAttributes): Promise<void> {
+  const attributes = validateTask(input);
+  return writeTask(async scope => {
+    const task = await loadTask([scope.namespace, taskId], expectedVersion);
+    if (task.archived_at) throw new Error("task_archived");
+    const fields = Object.keys(attributes) as (keyof TaskAttributes)[];
+    if (fields.every(field => task[field] === attributes[field])) return;
+    await db.tasks.put({ ...task, ...attributes, version: task.version + 1 });
+    await db.outbox.add({
+      schema_version: 1, event_id: crypto.randomUUID(), namespace: scope.namespace, user_id: scope.user_id,
+      type: "task.edit", entity_id: taskId, occurred_at: new Date().toISOString(),
+      expected_version: expectedVersion, payload: attributes, state: "pending"
+    });
+  });
+}
+
+export async function changeTaskLifecycle(taskId: string, expectedVersion: number, action: "archive" | "delete"): Promise<void> {
+  return writeTask(async scope => {
+    const key: [string, string] = [scope.namespace, taskId];
+    const task = await loadTask(key, expectedVersion);
+    const occurredAt = new Date().toISOString();
+    if (action === "delete") {
+      await db.tasks.delete(key);
+    } else {
+      if (task.archived_at) return;
+      await db.tasks.put({ ...task, archived_at: occurredAt, version: task.version + 1 });
+    }
+    await db.outbox.add({
+      schema_version: 1, event_id: crypto.randomUUID(), namespace: scope.namespace, user_id: scope.user_id,
+      type: action === "archive" ? "task.archive" : "task.delete", entity_id: taskId, occurred_at: occurredAt,
+      expected_version: expectedVersion, payload: {}, state: "pending"
+    });
+  });
+}
+
 export type SubtaskChange =
   | { type: "add"; title: string; estimate_minutes: number | null }
   | { type: "set_completed"; id: string; completed: boolean }
@@ -93,8 +135,8 @@ function applySubtaskChange(current: Subtask[], change: SubtaskChange): Subtask[
 export async function changeSubtasks(taskId: string, change: SubtaskChange): Promise<void> {
   return writeTask(async scope => {
     const key: [string, string] = [scope.namespace, taskId];
-    const task = await db.tasks.get(key);
-    if (!task) throw new Error("task_not_found");
+    const task = await loadTask(key);
+    if (task.archived_at) throw new Error("task_archived");
     const current = task.subtasks ?? [];
     const subtasks = applySubtaskChange(current, change);
     if (subtasks === current) return;

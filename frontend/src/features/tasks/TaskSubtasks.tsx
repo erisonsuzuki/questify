@@ -15,6 +15,7 @@ export function TaskSubtasks({ task }: { task: LocalTask }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ field?: string; message: string } | null>(null);
   const subtasks = task.subtasks ?? [];
+  const archived = Boolean(task.archived_at);
   const completed = subtasks.filter(step => step.completed).length;
   const percentage = subtasks.length === 0 ? 0 : Math.round(completed * 100 / subtasks.length);
 
@@ -58,24 +59,24 @@ export function TaskSubtasks({ task }: { task: LocalTask }) {
       <ol className="subtask-list" aria-label="Microtarefas">
         {subtasks.map((step, index) => <li key={step.id}>
           <label className="subtask-toggle">
-            <input type="checkbox" checked={step.completed} aria-disabled={busy}
+            <input type="checkbox" checked={step.completed} disabled={archived} aria-disabled={busy || archived}
               onChange={event => { void apply({
                 type: "set_completed", id: step.id, completed: event.currentTarget.checked
               }); }} />
             <span>{step.title}</span>
           </label>
           {step.estimate_minutes !== null && <p>{step.estimate_minutes} min</p>}
-          <div className="subtask-order">
+          {!archived && <div className="subtask-order">
             <button type="button" aria-label={`Subir: ${step.title}`} aria-disabled={busy || index === 0}
               onClick={() => { if (index > 0) void apply({ type: "move", id: step.id, direction: -1 }); }}>Subir</button>
             <button type="button" aria-label={`Descer: ${step.title}`}
               aria-disabled={busy || index === subtasks.length - 1}
               onClick={() => { if (index < subtasks.length - 1) void apply({ type: "move", id: step.id, direction: 1 }); }}>Descer</button>
-          </div>
+          </div>}
         </li>)}
       </ol>
     </>}
-    <form aria-label="Nova microtarefa" noValidate onSubmit={add}>
+    {!archived && <form aria-label="Nova microtarefa" noValidate onSubmit={add}>
       <label htmlFor={`${id}-title`}>Título da microtarefa</label>
       <input id={`${id}-title`} ref={titleField} value={title} required readOnly={busy}
         aria-invalid={error?.field === "title"} aria-describedby={error?.field === "title" ? `${id}-error` : undefined}
@@ -87,14 +88,14 @@ export function TaskSubtasks({ task }: { task: LocalTask }) {
         onChange={event => setEstimate(event.target.value)} />
       {error && <p id={`${id}-error`} role="alert">{error.message}</p>}
       <button type="submit" disabled={busy}>Adicionar microtarefa</button>
-    </form>
-    {completed < subtasks.length && <>
+    </form>}
+    {!archived && completed < subtasks.length && <>
       <button type="button" className="completion-preview" ref={previewButton} aria-haspopup="dialog"
         onClick={() => {
           previewDialog.current?.showModal();
           cancelButton.current?.focus();
         }}>Prévia de conclusão</button>
-      <dialog className="completion-preview-dialog" ref={previewDialog} aria-labelledby={`${id}-preview-title`}
+      <dialog className="task-dialog" ref={previewDialog} aria-labelledby={`${id}-preview-title`}
         aria-describedby={`${id}-preview-description`} onClose={() => previewButton.current?.focus()}>
         <h4 id={`${id}-preview-title`}>Concluir mesmo com passos pendentes?</h4>
         <p id={`${id}-preview-description`}>A conclusão de tarefas ficará disponível em uma próxima etapa.</p>

@@ -4,7 +4,9 @@ import {
   BoundaryDatabase, boundaryDatabase as db, beginLocalGuest, beginGuest, currentScope,
   refreshIdentity, restoreLocalScope, logoutEmptyFoundation
 } from "../boundary";
-import { changeSubtasks, createTask, listTasks, observeTasks, type SubtaskChange } from "../features/tasks/repository";
+import {
+  changeSubtasks, changeTaskLifecycle, createTask, editTask, listTasks, observeTasks, type SubtaskChange
+} from "../features/tasks/repository";
 import type { TaskAttributes } from "../features/tasks/attributes";
 
 const input = (): TaskAttributes => ({
@@ -125,6 +127,32 @@ it("observes an in-place task update in the active namespace", async () => {
     ]));
     expect(failed).not.toHaveBeenCalled();
   } finally { stop(); }
+});
+
+it("edits a legacy task without losing subtasks and refuses a stale destructive action", async () => {
+  const task = await createTask(input());
+  await changeSubtasks(task.id, { type: "add", title: "Copos", estimate_minutes: 4 });
+  await editTask(task.id, 0, { ...input(), title: "Limpar a cozinha" });
+  await expect(changeTaskLifecycle(task.id, 0, "delete")).rejects.toThrow("stale_task_version");
+  expect(await db.tasks.get([namespace, task.id])).toMatchObject({
+    title: "Limpar a cozinha", version: 1, due_at: input().due_at,
+    subtasks: [expect.objectContaining({ title: "Copos" })], subtasks_revision: 1
+  });
+  expect(await db.outbox.where("namespace").equals(namespace).count()).toBe(3);
+});
+
+it("rolls back task edits, archives and deletes when the outbox write fails", async () => {
+  const task = await createTask(input());
+  const error = new Error("synthetic storage failure");
+  const add = vi.spyOn(db.outbox, "add");
+  add.mockRejectedValueOnce(error);
+  await expect(editTask(task.id, 0, { ...input(), title: "Novo título" })).rejects.toThrow(error);
+  for (const action of ["archive", "delete"] as const) {
+    add.mockRejectedValueOnce(error);
+    await expect(changeTaskLifecycle(task.id, 0, action)).rejects.toThrow(error);
+  }
+  expect(await db.tasks.get([namespace, task.id])).toEqual(task);
+  expect(await db.outbox.where("namespace").equals(namespace).count()).toBe(1);
 });
 
 it("pending_work_prevents_logout_and_sealing_hides_without_deleting", async () => {

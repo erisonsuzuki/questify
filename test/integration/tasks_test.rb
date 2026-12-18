@@ -77,6 +77,62 @@ class TasksTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "edit archive and delete check versions and preserve unrelated task fields" do
+    connection = guest
+    json_request(connection, :post, "/v1/tasks", attributes)
+    id = JSON.parse(connection.response.body).dig("task", "id")
+    path = "/v1/tasks/#{id}"
+
+    json_request(connection, :patch, path, title: "Cozinha e louças", expected_version: 0, status: "completed")
+    assert_equal 200, connection.response.status
+    edited = JSON.parse(connection.response.body).fetch("task")
+    assert_equal "Cozinha e louças", edited.fetch("title")
+    assert_equal "2026-11-01T21:00:00.000Z", edited.fetch("due_at")
+    assert_equal "pending", edited.fetch("status")
+    assert_equal 1, edited.fetch("version")
+
+    json_request(connection, :patch, path, title: [], expected_version: 1)
+    assert_equal 422, connection.response.status
+    json_request(connection, :patch, path, title: "Sem versão")
+    assert_equal 422, connection.response.status
+    json_request(connection, :post, "#{path}/archive", expected_version: 0)
+    assert_equal 409, connection.response.status
+    assert_nil Task.find(id).archived_at
+
+    json_request(connection, :post, "#{path}/archive", expected_version: 1)
+    assert_equal 200, connection.response.status
+    archived = JSON.parse(connection.response.body).fetch("task")
+    assert archived.fetch("archived_at")
+    assert_equal 2, archived.fetch("version")
+    json_request(connection, :patch, path, title: "Arquivada", expected_version: 2)
+    assert_equal 409, connection.response.status
+    json_request(connection, :delete, path, expected_version: 1)
+    assert_equal 409, connection.response.status
+    json_request(connection, :delete, path, expected_version: 2)
+    assert_equal 204, connection.response.status
+    assert_equal "no-store", connection.response.headers["Cache-Control"]
+    connection.get path
+    assert_equal 404, connection.response.status
+    assert_not Task.exists?(id)
+  end
+
+  test "lifecycle mutations require task ownership and csrf" do
+    owner, other = guest, guest
+    json_request(owner, :post, "/v1/tasks", attributes)
+    id = JSON.parse(owner.response.body).dig("task", "id")
+    path = "/v1/tasks/#{id}"
+
+    [[:patch, path], [:post, "#{path}/archive"], [:delete, path]].each do |method, url|
+      json_request(other, method, url, expected_version: 0, title: "Outro usuário")
+      assert_equal 404, other.response.status
+      owner.public_send(method, url, params: { expected_version: 0 }.to_json,
+        headers: { "CONTENT_TYPE" => "application/json" })
+      assert_equal 403, owner.response.status
+    end
+
+    assert_equal 0, Task.find(id).lock_version
+  end
+
   test "session_verification_and_csrf_guards_remain_enforced" do
     connection = open_session
     json_request(connection, :post, "/v1/tasks", attributes)

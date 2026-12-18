@@ -1,7 +1,9 @@
 Rails.application.routes.draw do
   get "up", to: "rails/health#show", as: :rails_health_check
   namespace :v1 do
-    resources :tasks, only: [:index, :show, :create]
+    resources :tasks, only: [:index, :show, :create, :update, :destroy] do
+      post :archive, on: :member
+    end
     get "bootstrap", to: "identity#bootstrap"
     post "guest", to: "identity#guest"
     post "register", to: "identity#register"

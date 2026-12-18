@@ -15,8 +15,9 @@ export interface TaskAttributes {
 export interface LocalTask extends TaskAttributes {
   id: string;
   namespace: string;
-  status: "pending";
-  version: 0;
+  status: "pending" | "completed";
+  archived_at?: string | null;
+  version: number;
   created_at: string;
   sync_status: "pending";
   subtasks?: Subtask[];
@@ -42,10 +43,12 @@ interface IntentionEnvelope {
 
 export type TaskIntention = IntentionEnvelope & (
   | { type: "task.create"; expected_version: 0; payload: TaskAttributes }
+  | { type: "task.edit"; expected_version: number; payload: TaskAttributes }
+  | { type: "task.archive" | "task.delete"; expected_version: number; payload: Record<string, never> }
   | { type: "task.subtasks.replace"; expected_version: number; payload: { subtasks: Subtask[] } }
 );
 
-function wallAt(instant: number, zone: string): string {
+export function wallAt(instant: number, zone: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23"
@@ -134,7 +137,8 @@ export function validateTask(value: TaskAttributes): TaskAttributes {
   if (value.priority !== null && !["baixa", "media", "alta"].includes(value.priority)) {
     throw new TaskInputError("priority", "Escolha uma prioridade válida.");
   }
-  return { ...value, title };
+  return { title, description: value.description, category: value.category, due_at: value.due_at,
+    time_zone: value.time_zone, estimate_minutes: value.estimate_minutes, priority: value.priority };
 }
 
 export function rewardPreview(category: Category): string {

@@ -1,8 +1,11 @@
 module V1
   class TasksController < ApplicationController
     before_action :require_task_user!
-    rescue_from Tasks::Create::InvalidInput do |error|
+    rescue_from Tasks::Attributes::InvalidInput do |error|
       task_error(error.field)
+    end
+    rescue_from Tasks::Change::Conflict do
+      api_error("task_conflict", "A tarefa mudou ou foi arquivada. Recarregue para continuar.", :conflict)
     end
     rescue_from ActiveRecord::RecordInvalid do |error|
       task_error(error.record.errors.attribute_names.first.to_s)
@@ -17,13 +20,33 @@ module V1
     end
 
     def create
-      task = Tasks::Create.call(user: current_user, attributes: params.permit(
-        :title, :description, :category, :due_at, :time_zone, :estimate_minutes, :priority
-      ).to_h)
+      task = Tasks::Create.call(user: current_user, attributes: task_attributes)
       render json: { task: task.as_task_json }, status: :created
     end
 
+    def update
+      render json: { task: change_task(:edit, task_attributes).as_task_json }
+    end
+
+    def archive
+      render json: { task: change_task(:archive).as_task_json }
+    end
+
+    def destroy
+      change_task(:delete)
+      head :no_content
+    end
+
     private
+
+    def task_attributes
+      params.slice(*Tasks::Attributes::FIELDS).each_pair.to_h
+    end
+
+    def change_task(action, attributes = {})
+      Tasks::Change.call(user: current_user, id: params[:id], expected_version: params[:expected_version],
+                         action: action, attributes: attributes)
+    end
 
     def require_task_user!
       return false unless require_user!
@@ -39,7 +62,8 @@ module V1
         "due_at" => "Confira a data e o horário.",
         "time_zone" => "Informe um fuso horário válido.",
         "estimate_minutes" => "Informe uma estimativa inteira e positiva em minutos.",
-        "priority" => "Escolha uma prioridade válida."
+        "priority" => "Escolha uma prioridade válida.",
+        "expected_version" => "Informe a versão da tarefa."
       }
       api_error("invalid_task_#{messages.key?(field) ? field : 'input'}",
                 messages.fetch(field, "Confira os dados informados."), :unprocessable_entity)
