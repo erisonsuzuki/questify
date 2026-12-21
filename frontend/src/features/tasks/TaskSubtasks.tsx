@@ -6,9 +6,6 @@ export function TaskSubtasks({ task, compact = false }: { task: LocalTask; compa
   const id = useId();
   const titleField = useRef<HTMLInputElement>(null);
   const estimateField = useRef<HTMLInputElement>(null);
-  const previewButton = useRef<HTMLButtonElement>(null);
-  const previewDialog = useRef<HTMLDialogElement>(null);
-  const cancelButton = useRef<HTMLButtonElement>(null);
   const saving = useRef(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const [adding, setAdding] = useState(false);
@@ -17,8 +14,7 @@ export function TaskSubtasks({ task, compact = false }: { task: LocalTask; compa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ field?: string; message: string } | null>(null);
   const subtasks = task.subtasks ?? [];
-  const archived = Boolean(task.archived_at);
-  const readOnly = archived || (compact && task.status === "completed");
+  const readOnly = Boolean(task.archived_at) || task.status === "completed";
   const completed = subtasks.filter(step => step.completed).length;
   const percentage = subtasks.length === 0 ? 0 : Math.round(completed * 100 / subtasks.length);
 
@@ -79,7 +75,7 @@ export function TaskSubtasks({ task, compact = false }: { task: LocalTask; compa
             <span>{step.title}</span>
           </label>
           {step.estimate_minutes !== null && <p id={`${id}-estimate-${step.id}`}>{step.estimate_minutes} min</p>}
-          {!compact && !archived && subtasks.length > 1 && <div className="subtask-order">
+          {!compact && !readOnly && subtasks.length > 1 && <div className="subtask-order">
             <button type="button" aria-label={`Subir: ${step.title}`} aria-disabled={busy || index === 0}
               onClick={() => { if (index > 0) void apply({ type: "move", id: step.id, direction: -1 }); }}>Subir</button>
             <button type="button" aria-label={`Descer: ${step.title}`}
@@ -88,9 +84,9 @@ export function TaskSubtasks({ task, compact = false }: { task: LocalTask; compa
           </div>}
         </li>)}
       </ol>}
-    {!compact && !archived && <button type="button" className="task-secondary subtask-add-button" ref={addButton}
+    {!compact && !readOnly && <button type="button" className="task-secondary subtask-add-button" ref={addButton}
       aria-expanded={adding} aria-controls={`${id}-form`} onClick={() => setAdding(!adding)}>+ Adicionar microtarefa</button>}
-    {!compact && !archived && <form id={`${id}-form`} aria-label="Nova microtarefa" hidden={!adding} noValidate onSubmit={add}>
+    {!compact && !readOnly && <form id={`${id}-form`} aria-label="Nova microtarefa" hidden={!adding} noValidate onSubmit={add}>
       <label htmlFor={`${id}-title`}>Título da microtarefa</label>
       <input id={`${id}-title`} ref={titleField} value={title} required readOnly={busy}
         aria-invalid={error?.field === "title"} aria-describedby={error?.field === "title" ? `${id}-error` : undefined}
@@ -108,18 +104,5 @@ export function TaskSubtasks({ task, compact = false }: { task: LocalTask; compa
       }}>Cancelar</button>
     </form>}
     {compact && error && <p role="alert">{error.message}</p>}
-    {!compact && !archived && completed < subtasks.length && <>
-      <button type="button" className="completion-preview" ref={previewButton} aria-haspopup="dialog"
-        onClick={() => {
-          previewDialog.current?.showModal();
-          cancelButton.current?.focus();
-        }}>Prévia de conclusão</button>
-      <dialog className="task-dialog" ref={previewDialog} aria-labelledby={`${id}-preview-title`}
-        aria-describedby={`${id}-preview-description`} onClose={() => previewButton.current?.focus()}>
-        <h4 id={`${id}-preview-title`}>Concluir mesmo com passos pendentes?</h4>
-        <p id={`${id}-preview-description`}>A conclusão de tarefas ficará disponível em uma próxima etapa.</p>
-        <button type="button" ref={cancelButton} onClick={() => previewDialog.current?.close()}>Cancelar</button>
-      </dialog>
-    </>}
   </div>;
 }

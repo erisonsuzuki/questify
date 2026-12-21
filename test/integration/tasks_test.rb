@@ -178,4 +178,85 @@ class TasksTest < ActionDispatch::IntegrationTest
     }
     assert_equal 403, connection.response.status
   end
+
+  test "reward history is private and reflects unique settled progression" do
+    owner, other = guest, guest
+    json_request(owner, :post, "/v1/tasks", attributes.merge(category: "trabalho", title: "Programar em Ruby"))
+    task_id = JSON.parse(owner.response.body).dig("task", "id")
+    task = Task.find(task_id)
+    user = task.user
+
+    settle = ->(record) {
+      Tasks::Completion.call(user: user, id: record.id, expected_version: record.lock_version,
+                             checklist_revision: 0, allow_open_steps: false, action: :complete)
+    }
+    settle.call(task)
+    8.times { |i| settle.call(user.tasks.create!(title: "Tarefa #{i + 1}", time_zone: "UTC")) }
+
+    owner.get "/v1/tasks/rewards"
+    assert_equal 200, owner.response.status
+    assert_equal "no-store", owner.response.headers["Cache-Control"]
+    progress = JSON.parse(owner.response.body)
+    assert_equal [90, 1], progress.values_at("total_xp", "level")
+    assert_equal 9, progress.fetch("rewards").size
+
+    51.times { |i| settle.call(user.tasks.create!(title: "Tarefa #{i + 10}", time_zone: "UTC")) }
+    task.reload.destroy!
+    owner.get "/v1/tasks/rewards"
+    assert_equal 200, owner.response.status
+    progress = JSON.parse(owner.response.body)
+    assert_equal [600, 4], progress.values_at("total_xp", "level")
+    assert_equal 60, progress.fetch("rewards").size
+    programming = progress.fetch("rewards").find { |receipt| receipt.fetch("task_id") == task_id }
+    assert_equal "Programar em Ruby", programming.fetch("task_title")
+    assert_equal({ "need" => "fun", "points" => 10 }, programming.fetch("care"))
+    assert_equal ["Teclado mini", "tool", "common", "any", 1],
+      programming.fetch("items").sole.values_at("name", "type", "rarity", "class_context", "quantity")
+    assert_equal 1, programming.fetch("play_credit")
+
+    other.get "/v1/tasks/rewards"
+    assert_equal 200, other.response.status
+    assert_equal({ "rewards" => [], "total_xp" => 0, "level" => 1 }, JSON.parse(other.response.body))
+    anonymous = open_session
+    anonymous.get "/v1/tasks/rewards"
+    assert_equal 401, anonymous.response.status
+  end
+
+  test "browser task commands settle once and reject changed or foreign events" do
+    owner, other = guest, guest
+    owner.get "/v1/bootstrap"
+    user_id = JSON.parse(owner.response.body).dig("user", "id")
+    task_id = SecureRandom.uuid
+    url = "/v1/tasks/#{task_id}/commands"
+    send_command = ->(kind, payload, version = 0) do
+      event = {
+        schema_version: 1, event_id: SecureRandom.uuid, user_id: user_id, type: kind,
+        entity_id: task_id, occurred_at: Time.current.utc.iso8601(3), expected_version: version, payload: payload
+      }
+      json_request(owner, :post, url, event)
+      event
+    end
+
+    send_command.call("task.create", attributes)
+    assert_equal 200, owner.response.status
+    step = { id: SecureRandom.uuid, title: "Separar os copos", estimate_minutes: nil, completed: true }
+    send_command.call("task.subtasks.replace", { subtasks: [step] })
+    assert_equal 200, owner.response.status
+    completion = send_command.call("task.complete", { checklist_revision: 1, allow_open_steps: false })
+    assert_equal 200, owner.response.status
+    first = JSON.parse(owner.response.body)
+    assert_equal "granted", first.fetch("outcome")
+    assert_equal "completed", first.dig("task", "status")
+    assert_equal "Bambu", first.dig("reward", "items", 0, "name")
+
+    assert_no_difference("TaskReward.count") do
+      json_request(owner, :post, url, completion)
+      assert_equal 200, owner.response.status
+      assert_equal first, JSON.parse(owner.response.body)
+      json_request(owner, :post, url, completion.merge(payload: { checklist_revision: 0, allow_open_steps: true }))
+      assert_equal 409, owner.response.status
+      json_request(other, :post, url, completion)
+      assert_equal 404, other.response.status
+    end
+  end
 end

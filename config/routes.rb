@@ -2,8 +2,10 @@ Rails.application.routes.draw do
   get "up", to: "rails/health#show", as: :rails_health_check
   namespace :v1 do
     resources :tasks, only: [:index, :show, :create, :update, :destroy] do
+      get :rewards, on: :collection
       post :archive, on: :member
       post :restore, on: :member
+      post :commands, on: :member, to: "task_commands#create"
     end
     get "bootstrap", to: "identity#bootstrap"
     post "guest", to: "identity#guest"

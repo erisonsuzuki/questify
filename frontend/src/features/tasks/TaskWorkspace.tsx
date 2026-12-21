@@ -6,6 +6,8 @@ import { TaskCard } from "./TaskCard";
 import { TaskDetails } from "./TaskDetails";
 import { TaskEditor } from "./TaskEditor";
 import { TaskSubtasks } from "./TaskSubtasks";
+import { TaskCompletion, type CompletionResult } from "./TaskCompletion";
+import { TaskCompletionResult } from "./TaskCompletionResult";
 import { nextTask, taskDateFormatter, visibleTasks, type DesktopTaskView, type TaskFilters } from "./task-navigation";
 import curiousPanda from "../../brand/panda-curious.png";
 import { DesktopTaskWorkspace } from "./DesktopTaskWorkspace";
@@ -52,6 +54,7 @@ function MobileTaskWorkspace({ browserZone, tasks, now, readFailed }: TaskWorksp
   const [selection, setSelection] = useState<{ id: string; screen: "details" | "subtasks" } | null>(null);
   const [focusRequest, setFocusRequest] = useState<{ id: string; firstStep?: boolean } | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+  const [completionResult, setCompletionResult] = useState<CompletionResult | null>(null);
   const openedEditor = useRef(false);
   const createButton = useRef<HTMLButtonElement>(null);
   const selectedTask = tasks.find(task => task.id === selection?.id);
@@ -79,6 +82,7 @@ function MobileTaskWorkspace({ browserZone, tasks, now, readFailed }: TaskWorksp
 
   const visible = visibleTasks(tasks, filters, displayZone, now);
   const current = view === "trail" ? nextTask(visible) : undefined;
+  const nextAfterCompletion = completionResult && nextTask(visible.filter(task => task.id !== completionResult.task.id));
   const Collection = view === "trail" ? "ol" : "ul";
   const today = taskDateFormatter(displayZone).format(now);
   const todaySelected = filters.date === today && filters.status === "active";
@@ -99,6 +103,17 @@ function MobileTaskWorkspace({ browserZone, tasks, now, readFailed }: TaskWorksp
     setFocusRequest({ id: focusId });
   }
 
+  function closeCompletion(next?: LocalTask) {
+    setCompletionResult(null);
+    if (completionResult?.response.outcome === "reopened") {
+      setFocusRequest({ id: "tasks-title" });
+      return;
+    }
+    setView("trail");
+    if (next) openTask(next);
+    else returnToTasks("saved-tasks-heading");
+  }
+
   return <section aria-labelledby="tasks-title" className="tasks-workspace">
     {screen && <button id="task-screen-back" type="button" className="task-secondary task-screen-back" onClick={() => {
       if (screen === "subtasks" && selectedTask) {
@@ -110,20 +125,25 @@ function MobileTaskWorkspace({ browserZone, tasks, now, readFailed }: TaskWorksp
     }}>{screen === "subtasks" ? "Voltar aos detalhes" : "Voltar para tarefas"}</button>}
     <h1 id="tasks-title" className="tasks-screen-title" tabIndex={-1}>{screen === "subtasks" ? "Microtarefas"
       : screen === "details" ? "Detalhes da tarefa" : creating ? "Nova tarefa" : view === "trail" ? "Trilha de tarefas" : "Minhas tarefas"}</h1>
-    {!screen && <p>Salvas neste dispositivo. A sincronização e a conclusão de tarefas ainda não estão disponíveis nesta etapa.</p>}
+    {!screen && <p>Tarefas salvas neste dispositivo.</p>}
     <div className="task-create" hidden={Boolean(screen) || !creating}>
       <button type="button" className="task-secondary" onClick={() => setCreating(false)}>Voltar para tarefas</button>
       <TaskPresentation><TaskEditor browserZone={browserZone} persist={createTask} /></TaskPresentation>
     </div>
     {selectedTask && <div className="task-focused-content" data-task-id={selectedTask.id} key={selectedTask.id}>
-      {screen === "details" && <TaskDetails task={selectedTask} zone={displayZone} onSubtasks={() => {
+      {screen === "details" && <><TaskDetails task={selectedTask} zone={displayZone} onSubtasks={() => {
         setSelection({ id: selectedTask.id, screen: "subtasks" });
         setFocusRequest({ id: "tasks-title" });
-      }} onRemoved={() => returnToTasks("saved-tasks-heading")} />}
+      }} onRemoved={() => returnToTasks("saved-tasks-heading")} />
+        <TaskCompletion task={selectedTask} onResult={setCompletionResult} />
+      </>}
       <div id="task-subtask-screen" hidden={screen !== "subtasks"}>
         <TaskSubtasks task={selectedTask} />
+        {screen === "subtasks" && <TaskCompletion task={selectedTask} onResult={setCompletionResult} />}
       </div>
     </div>}
+    {completionResult && <TaskCompletionResult result={completionResult}
+      onClose={() => closeCompletion()} onNext={nextAfterCompletion ? () => closeCompletion(nextAfterCompletion) : undefined} />}
     {!selectedTask && <div className="saved-tasks-card">
       <div className="task-browser-header">
         <h2 id="saved-tasks-heading" tabIndex={-1}>Tarefas salvas</h2>

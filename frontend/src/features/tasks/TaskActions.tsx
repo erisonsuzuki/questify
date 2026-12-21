@@ -78,7 +78,7 @@ export function TaskActions({ task, onRemoved, desktop, children }: {
         onClick={event => open(action, event.currentTarget)}>{labels[action]} tarefa</button>)}
     </div>}
     {children}
-    {desktop && !task.archived_at && <button type="button" className="desktop-task-add-step" aria-haspopup="dialog"
+    {desktop && !task.archived_at && task.status === "pending" && <button type="button" className="desktop-task-add-step" aria-haspopup="dialog"
       onClick={event => open("edit", event.currentTarget, true)}><TaskIcon name="plus" />Adicionar microtarefa</button>}
     <dialog ref={dialog} className={`task-dialog${desktop ? " desktop-task-dialog" : ""}`} aria-labelledby={`${id}-title`}
       aria-describedby={confirmation ? `${id}-description` : undefined}

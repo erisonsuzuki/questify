@@ -20,9 +20,12 @@ export function TaskDetails({ task, zone, onSubtasks, onRemoved }: {
           <div><dt>Estimativa</dt><dd>{task.estimate_minutes === null ? "Não informada" : `${task.estimate_minutes} min`}</dd></div>
           <div><dt>Prioridade</dt><dd>{task.priority ?? "Não informada"}</dd></div>
           <div><dt>Microtarefas</dt><dd>{completed} de {subtasks.length}</dd></div>
-          <div><dt>Recompensa</dt><dd className="reward-preview">{rewardPreview(task.category)}</dd></div>
+          <div><dt>Recompensa</dt><dd className="reward-preview">
+            {task.reward ? "Recompensa recebida" : rewardPreview(task.category)}
+          </dd></div>
         </dl>
-        <p className="task-row-meta">Aguardando sincronização</p>
+        {task.sync_status === "pending" && !task.pending_completion_id &&
+          <p className="task-row-meta">Aguardando sincronização</p>}
       </section>
       {next && <aside className="task-next-step">
         <h2>Próxima pequena ação</h2>

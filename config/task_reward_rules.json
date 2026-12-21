@@ -1,0 +1,44 @@
+{
+  "version": "task-reward-v1",
+  "base": { "xp": 10, "leaves": 5, "play_credit": 1 },
+  "care_cap": 100,
+  "categories": {
+    "casa": { "care": { "need": "food", "points": 10 }, "items": ["bambu"] },
+    "autocuidado": { "care": { "need": "hygiene", "points": 10 } },
+    "rotina": { "care": { "need": "sleep", "points": 10 } },
+    "estudo": { "care": { "need": "fun", "points": 10 } },
+    "trabalho": { "care": { "need": "fun", "points": 10 }, "items": ["teclado-mini"] },
+    "exercicio": { "care": { "need": "fun", "points": 10 } },
+    "projetos": { "items": ["mapa"] },
+    "other": {}
+  },
+  "items": {
+    "bambu": {
+      "id": "bambu",
+      "name": "Bambu",
+      "type": "consumable",
+      "rarity": "common",
+      "quantity": 1,
+      "class_context": "any",
+      "effect": { "need": "food", "points": 10 }
+    },
+    "teclado-mini": {
+      "id": "teclado-mini",
+      "name": "Teclado mini",
+      "type": "tool",
+      "rarity": "common",
+      "quantity": 1,
+      "class_context": "any",
+      "cosmetic": true
+    },
+    "mapa": {
+      "id": "mapa",
+      "name": "Mapa",
+      "type": "tool",
+      "rarity": "common",
+      "quantity": 1,
+      "class_context": "any",
+      "cosmetic": true
+    }
+  }
+}

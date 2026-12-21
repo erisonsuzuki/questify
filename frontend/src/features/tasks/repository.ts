@@ -5,7 +5,7 @@ import {
 } from "../../boundary";
 import {
   validateEstimate, validateTask, validateTitle,
-  type LocalTask, type Subtask, type TaskAttributes, type TaskIntention
+  type LocalTask, type Subtask, type TaskAttributes, type TaskCommandResponse, type TaskIntention
 } from "./attributes";
 
 registerPendingWorkAdapter({
@@ -17,10 +17,14 @@ function sameScope(expected: DurableScope): boolean {
   return current?.namespace === expected.namespace && current.user_id === expected.user_id;
 }
 
-async function writeTask<T>(write: (scope: DurableScope) => Promise<T>): Promise<T> {
+async function writeTask<T>(write: (scope: DurableScope) => Promise<T>,
+  expected?: { namespace: string; generation: number }): Promise<T> {
   const captured = currentScope();
   if (!captured) throw new Error("task_scope_required");
   const generation = identityGeneration();
+  if (expected && (captured.namespace !== expected.namespace || generation !== expected.generation)) {
+    throw new Error("stale_identity_response");
+  }
   return identityLock(async () => {
     if (!sameScope(captured) || !acceptGeneration(generation)) throw new Error("stale_identity_response");
     const result = await db.transaction("rw", db.namespaces, db.tasks, db.outbox, async transaction => {
@@ -52,7 +56,7 @@ function validateSteps(steps: Subtask[]): Subtask[] {
 
 async function replaceSteps(task: LocalTask, scope: DurableScope, subtasks: Subtask[]): Promise<LocalTask> {
   const revision = task.subtasks_revision ?? 0;
-  const updated = { ...task, subtasks, subtasks_revision: revision + 1 };
+  const updated: LocalTask = { ...task, subtasks, subtasks_revision: revision + 1, sync_status: "pending" };
   await db.tasks.put(updated);
   await db.outbox.add({
     schema_version: 1, event_id: crypto.randomUUID(), namespace: scope.namespace, user_id: scope.user_id,
@@ -97,8 +101,8 @@ export async function editTask(taskId: string, expectedVersion: number, input: T
     if (task.archived_at) throw new Error("task_archived");
     if (draft && (task.subtasks_revision ?? 0) !== draft.revision) throw new Error("stale_subtask_revision");
     const fields = Object.keys(attributes) as (keyof TaskAttributes)[];
-    const updated = fields.some(field => task[field] !== attributes[field])
-      ? { ...task, ...attributes, version: task.version + 1 } : task;
+    const updated: LocalTask = fields.some(field => task[field] !== attributes[field])
+      ? { ...task, ...attributes, version: task.version + 1, sync_status: "pending" } : task;
     if (updated !== task) {
       await db.tasks.put(updated);
       await db.outbox.add({
@@ -111,7 +115,10 @@ export async function editTask(taskId: string, expectedVersion: number, input: T
       const current = task.subtasks ?? [];
       const completion = new Map(current.map(step => [step.id, step.completed]));
       const next = steps.map(step => ({ ...step, completed: completion.get(step.id) ?? false }));
-      if (JSON.stringify(next) !== JSON.stringify(validateSteps(current))) await replaceSteps(updated, scope, next);
+      if (JSON.stringify(next) !== JSON.stringify(validateSteps(current))) {
+        if (task.status === "completed") throw new Error("task_completed");
+        await replaceSteps(updated, scope, next);
+      }
     }
   });
 }
@@ -125,7 +132,8 @@ export async function changeTaskLifecycle(taskId: string, expectedVersion: numbe
       await db.tasks.delete(key);
     } else {
       if (Boolean(task.archived_at) === (action === "archive")) return;
-      await db.tasks.put({ ...task, archived_at: action === "archive" ? occurredAt : null, version: task.version + 1 });
+      await db.tasks.put({ ...task, archived_at: action === "archive" ? occurredAt : null,
+        version: task.version + 1, sync_status: "pending" });
     }
     await db.outbox.add({
       schema_version: 1, event_id: crypto.randomUUID(), namespace: scope.namespace, user_id: scope.user_id,
@@ -133,6 +141,62 @@ export async function changeTaskLifecycle(taskId: string, expectedVersion: numbe
       expected_version: expectedVersion, payload: {}, state: "pending"
     });
   });
+}
+
+export async function changeTaskCompletion(snapshot: LocalTask, allowOpenSteps: boolean): Promise<string> {
+  return writeTask(async scope => {
+    if (scope.namespace !== snapshot.namespace) throw new Error("stale_identity_response");
+    const task = await loadTask([scope.namespace, snapshot.id], snapshot.version);
+    if (task.archived_at) throw new Error("task_archived");
+    if (task.pending_completion_id) return task.pending_completion_id;
+    const checklistRevision = task.subtasks_revision ?? 0;
+    if (checklistRevision !== (snapshot.subtasks_revision ?? 0)) throw new Error("stale_subtask_revision");
+    const completing = task.status === "pending";
+    if (completing && !allowOpenSteps && task.subtasks?.some(step => !step.completed)) {
+      throw new Error("open_subtasks");
+    }
+    const eventId = crypto.randomUUID();
+    const event = {
+      schema_version: 1, event_id: eventId, namespace: scope.namespace, user_id: scope.user_id,
+      entity_id: task.id, occurred_at: new Date().toISOString(), expected_version: task.version, state: "pending"
+    } as const;
+    await db.outbox.add(completing
+      ? { ...event, type: "task.complete", payload: { checklist_revision: checklistRevision, allow_open_steps: allowOpenSteps } }
+      : { ...event, type: "task.reopen", payload: { checklist_revision: checklistRevision } });
+    await db.tasks.put({ ...task, status: completing ? "completed" : "pending", version: task.version + 1,
+      sync_status: "pending", pending_completion_id: eventId });
+    return eventId;
+  });
+}
+
+function pendingTaskCommands(namespace: string, taskId: string) {
+  return db.outbox.where("namespace").equals(namespace).filter(event => event.entity_id === taskId).toArray();
+}
+
+export function readTaskDelivery(taskId: string, expected: { namespace: string; generation: number }) {
+  return writeTask(async scope => ({
+    task: await loadTask([scope.namespace, taskId]),
+    commands: await pendingTaskCommands(scope.namespace, taskId)
+  }), expected);
+}
+
+export function acknowledgeTaskCommand(event: TaskIntention, response: TaskCommandResponse, generation: number) {
+  return writeTask(async scope => {
+    const key: [string, string] = [scope.namespace, event.entity_id];
+    const task = await db.tasks.get(key);
+    if (!task || !await db.outbox.get(event.event_id) || !response.task || response.task.id !== task.id) {
+      throw new Error("invalid_task_acknowledgement");
+    }
+    const result = response.task;
+    await db.outbox.delete(event.event_id);
+    const remaining = await pendingTaskCommands(scope.namespace, task.id);
+    await db.tasks.put({
+      ...task, delivered: { version: result.version, subtasks_revision: result.subtasks_revision },
+      reward: response.reward ?? task.reward,
+      sync_status: remaining.length ? "pending" : "synced",
+      pending_completion_id: task.pending_completion_id === event.event_id ? undefined : task.pending_completion_id
+    });
+  }, { namespace: event.namespace, generation });
 }
 
 export type SubtaskChange =
@@ -170,6 +234,7 @@ export async function changeSubtasks(taskId: string, change: SubtaskChange): Pro
     const key: [string, string] = [scope.namespace, taskId];
     const task = await loadTask(key);
     if (task.archived_at) throw new Error("task_archived");
+    if (task.status === "completed") throw new Error("task_completed");
     const current = task.subtasks ?? [];
     const subtasks = applySubtaskChange(current, change);
     if (subtasks === current) return;

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_000200) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_21_000200) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -67,6 +67,33 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000200) do
     t.index ["source_user_id"], name: "index_registrations_on_source_user_id"
   end
 
+  create_table "task_command_receipts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.uuid "event_id", null: false
+    t.jsonb "command", null: false
+    t.jsonb "result", null: false
+    t.datetime "created_at", null: false
+    t.index ["user_id", "event_id"], name: "index_task_command_receipts_on_user_id_and_event_id", unique: true
+  end
+
+  create_table "task_rewards", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.uuid "task_id", null: false
+    t.string "task_title", null: false
+    t.string "category", null: false
+    t.string "rule_version", null: false
+    t.integer "xp", null: false
+    t.integer "leaves", null: false
+    t.integer "play_credit", null: false
+    t.string "care_need"
+    t.integer "care_points", default: 0, null: false
+    t.jsonb "items", default: [], null: false
+    t.datetime "awarded_at", null: false
+    t.index ["user_id", "awarded_at", "id"], name: "index_task_rewards_on_user_id_and_awarded_at_and_id"
+    t.index ["user_id", "task_id"], name: "index_task_rewards_on_user_id_and_task_id", unique: true
+    t.check_constraint "xp >= 0 AND leaves >= 0 AND play_credit >= 0 AND care_points >= 0 AND care_points <= 100", name: "task_rewards_nonnegative_grants"
+  end
+
   create_table "tasks", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "user_id", null: false
     t.string "title", null: false
@@ -82,6 +109,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000200) do
     t.datetime "updated_at", null: false
     t.datetime "archived_at"
     t.date "trail_date"
+    t.jsonb "subtasks", default: [], null: false
+    t.integer "subtasks_revision", default: 0, null: false
     t.index ["user_id", "created_at", "id"], name: "index_tasks_on_user_id_and_created_at_and_id"
     t.index ["user_id"], name: "index_tasks_on_user_id"
     t.check_constraint "category::text = ANY (ARRAY['casa'::character varying, 'autocuidado'::character varying, 'rotina'::character varying, 'estudo'::character varying, 'trabalho'::character varying, 'exercicio'::character varying, 'projetos'::character varying, 'other'::character varying]::text[])", name: "tasks_category"
@@ -90,7 +119,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000200) do
     t.check_constraint "estimate_minutes IS NULL OR estimate_minutes > 0", name: "tasks_estimate"
     t.check_constraint "lock_version >= 0", name: "tasks_version"
     t.check_constraint "priority IS NULL OR (priority::text = ANY (ARRAY['baixa'::character varying, 'media'::character varying, 'alta'::character varying]::text[]))", name: "tasks_priority"
-    t.check_constraint "status::text = 'pending'::text", name: "tasks_status"
+    t.check_constraint "status::text = ANY (ARRAY['pending'::character varying, 'completed'::character varying]::text[])", name: "tasks_status"
+    t.check_constraint "subtasks_revision >= 0", name: "tasks_subtasks_revision"
   end
 
   create_table "users", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -106,5 +136,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000200) do
   add_foreign_key "credential_tokens", "accounts"
   add_foreign_key "registrations", "accounts"
   add_foreign_key "registrations", "users", column: "source_user_id"
+  add_foreign_key "task_command_receipts", "users"
+  add_foreign_key "task_rewards", "users"
   add_foreign_key "tasks", "users"
 end

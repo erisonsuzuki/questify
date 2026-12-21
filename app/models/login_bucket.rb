@@ -43,6 +43,10 @@ class LoginBucket < ApplicationRecord
     ], failures_only: false) { true }
   end
 
+  def self.task_completion!(user_id:)
+    with_limits([rule("task_completion_user", user_id, 60, 1.minute)], failures_only: false) { true }
+  end
+
   def self.rule(scope, subject, default_limit, window)
     limit = Integer(ENV.fetch("#{scope.upcase}_LIMIT", default_limit.to_s), 10)
     raise InvalidConfiguration unless limit.positive?

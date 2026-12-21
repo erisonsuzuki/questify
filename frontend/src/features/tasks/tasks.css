@@ -203,6 +203,25 @@
 .task-dialog h4 { margin-top: 0; }
 .task-dialog .task-form { border: 0; padding: 0; }
 .task-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.task-completion { margin-block-start: var(--q-space-3); }
+.task-finish-button { width: 100%; }
+.task-completion-confirmation { justify-content: flex-end; }
+.task-completion-result { text-align: center; overflow-wrap: anywhere; }
+.task-completion-result > .task-status { display: flex; width: max-content; align-items: center; }
+.task-completion-result > img { display: block; margin: var(--q-space-3) auto; }
+.task-completion-result > button + button { margin-block-start: var(--q-space-2); }
+.task-earned-rewards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--q-space-3);
+  padding: var(--q-space-4);
+  border-radius: var(--q-radius-sm);
+  list-style: none;
+  background: var(--q-parchment);
+  color: var(--q-forest-deep);
+  font-weight: 700;
+}
 .task-companion { display: none; }
 
 @media (width < 768px) {

@@ -4,6 +4,8 @@ import { createTask } from "./repository";
 import { TaskActions } from "./TaskActions";
 import { TaskEditor } from "./TaskEditor";
 import { TaskSubtasks } from "./TaskSubtasks";
+import { TaskCompletion, type CompletionResult } from "./TaskCompletion";
+import { TaskCompletionResult } from "./TaskCompletionResult";
 import { categoryIcons, TaskIcon } from "./TaskIcon";
 import {
   nextTask, taskDateFormatter, taskDisplayStatus, taskTrailDate, visibleTasks, type DesktopTaskView, type TaskFilters
@@ -51,6 +53,7 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, view
   const [dateDraft, setDateDraft] = useState<string | null>(null);
   const choosingDate = dateDraft !== null;
   const [notice, setNotice] = useState("");
+  const [completionResult, setCompletionResult] = useState<CompletionResult | null>(null);
   const deadlineTime = new Intl.DateTimeFormat("pt-BR", { timeZone: zone, hour: "2-digit", minute: "2-digit" });
   const dialog = useRef<HTMLDialogElement>(null);
   const createOpener = useRef<HTMLButtonElement>(null);
@@ -64,6 +67,7 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, view
     return taskTrailDate(task) === (scope === "day" ? selectedDay : null);
   });
   const selected = matching.find(task => task.id === selectedId) ?? nextTask(matching) ?? matching[0];
+  const nextAfterCompletion = completionResult && nextTask(matching.filter(task => task.id !== completionResult.task.id));
   const selectedTaskDay = selected && taskTrailDate(selected);
   const finished = matching.filter(task => task.status === "completed").length;
   const pageCount = Math.ceil(matching.length / pageSize);
@@ -98,6 +102,16 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, view
   function chooseTask(id: string) {
     setSelectedId(id);
     setSegment(undefined);
+  }
+
+  function closeCompletion(next?: LocalTask) {
+    if (completionResult?.response.outcome !== "reopened") onView("trail");
+    if (next) {
+      chooseTask(next.id);
+      setFilters(previous => ({ ...previous, status: "active" }));
+    }
+    setCompletionResult(null);
+    collectionHeading.current?.focus();
   }
 
   function taskButton(task: LocalTask, index: number) {
@@ -142,7 +156,7 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, view
       </button>
     </div>
     <p className="desktop-task-notice">
-      {!notice && "Salvas neste dispositivo. A sincronização e a conclusão de tarefas ainda não estão disponíveis nesta etapa."}
+      {!notice && "Tarefas salvas neste dispositivo."}
       <span role="status">{notice}</span>
     </p>
     {readFailed && <p role="alert">Não foi possível ler seus dados locais. Nenhum dado será apagado.</p>}
@@ -236,12 +250,20 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, view
           {selected.description && <p className="desktop-task-description">{selected.description}</p>}
           <TaskSubtasks task={selected} compact />
         </TaskActions>
-        <p className="reward-preview"><TaskIcon name="star" /><span>{rewardPreview(selected.category)}</span></p>
+        <p className="reward-preview"><TaskIcon name="star" />
+          <span>{selected.reward ? "Recompensa recebida" : rewardPreview(selected.category)}</span>
+        </p>
+        <TaskCompletion task={selected} desktop onResult={result => {
+          setNotice("");
+          setCompletionResult(result);
+        }} />
       </aside> : <aside className="desktop-task-panel task-details">
         <h2>Sem tarefa selecionada</h2>
         <p>Crie uma tarefa ou escolha outro dia.</p>
       </aside>}
     </div>
+    {completionResult && <TaskCompletionResult result={completionResult} desktop
+      onClose={() => closeCompletion()} onNext={nextAfterCompletion ? () => closeCompletion(nextAfterCompletion) : undefined} />}
     {choosingDate && <dialog className="task-dialog desktop-task-dialog" ref={dateDialog} aria-labelledby="desktop-date-title"
       onClose={() => { setDateDraft(null); dateOpener.current?.focus(); }}>
       <h2 id="desktop-date-title">Escolher dia</h2>

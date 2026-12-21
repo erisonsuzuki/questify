@@ -1,6 +1,6 @@
 module V1
   class TasksController < ApplicationController
-    before_action :require_task_user!
+    include TaskAccess
     rescue_from Tasks::Attributes::InvalidInput do |error|
       task_error(error.field)
     end
@@ -13,6 +13,13 @@ module V1
 
     def index
       render json: { tasks: current_user.tasks.order(:created_at, :id).map(&:as_task_json) }
+    end
+
+    def rewards
+      rewards = current_user.task_rewards.order(awarded_at: :desc, id: :desc).to_a
+      total_xp = rewards.sum(&:xp)
+      render json: { rewards: rewards.map(&:as_receipt), total_xp: total_xp,
+                     level: Tasks::RewardRules.level_for(total_xp) }
     end
 
     def show
@@ -50,12 +57,6 @@ module V1
     def change_task(action, attributes = {})
       Tasks::Change.call(user: current_user, id: params[:id], expected_version: params[:expected_version],
                          action: action, attributes: attributes)
-    end
-
-    def require_task_user!
-      return false unless require_user!
-      return true if current_user.kind == "guest"
-      require_verified_account!
     end
 
     def task_error(field)

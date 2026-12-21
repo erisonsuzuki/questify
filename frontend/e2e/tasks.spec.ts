@@ -455,7 +455,7 @@ test("desktop_editor_back_preserves_draft, desktop_step_edits_update_total and d
   await page.getByRole("checkbox", { name: "Separar roupas" }).click();
   await expect(page.getByText("Progresso: 2/2 (100%)")).toBeVisible();
   await expect(page.getByText("0 de 1 tarefas concluídas")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Concluir tarefa", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Concluir tarefa", exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByText("Progresso: 2/2 (100%)")).toBeVisible();
   const { tasks, commands } = await readLocal(page);
@@ -466,6 +466,101 @@ test("desktop_editor_back_preserves_draft, desktop_step_edits_update_total and d
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: "/tmp/opencode/questify-p06d-actual.png" });
   }
+});
+
+test("finish task confirms open steps and shows the server reward on desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openGuest(page);
+  await page.getByLabel("Título", { exact: true }).fill("Organizar a mesa");
+  await page.getByLabel("Categoria (opcional)").selectOption("casa");
+  await page.getByRole("button", { name: "Microtarefas", exact: true }).click();
+  await page.getByRole("button", { name: "+ Adicionar microtarefa", exact: true }).click();
+  await page.getByLabel("Microtarefa 1", { exact: true }).fill("Guardar o caderno");
+  await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+
+  const finish = page.getByRole("button", { name: "Concluir tarefa", exact: true });
+  await expect(finish).toBeVisible();
+  await finish.click();
+  const confirmation = page.getByRole("dialog", { name: "Concluir mesmo com passos pendentes?" });
+  await expect(confirmation.getByRole("button", { name: "Cancelar" })).toBeFocused();
+  await confirmation.getByRole("button", { name: "Cancelar" }).click();
+  await expect(finish).toBeFocused();
+  await expect(page.getByText("0 de 1 tarefas concluídas")).toBeVisible();
+
+  await finish.click();
+  await confirmation.getByRole("button", { name: "Concluir tarefa" }).click();
+  const result = page.getByRole("dialog", { name: "Missão cumprida!" });
+  await expect(result.getByText("+10 XP", { exact: true })).toBeVisible();
+  await expect(result.getByText("Bambu", { exact: true })).toBeVisible();
+  if (process.env.QUESTIFY_VISUAL_CAPTURE === "1") {
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: "/tmp/opencode/questify-p07-completion-actual.png" });
+  }
+  await result.getByRole("button", { name: "Voltar à trilha" }).click();
+  await expect(page.getByText("1 de 1 tarefas concluídas")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Guardar o caderno" })).not.toBeChecked();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Reabrir tarefa" })).toBeVisible();
+});
+
+test("mobile completion retries a lost server reply without granting again", async ({ page }) => {
+  await openGuest(page);
+  await page.getByLabel("Título", { exact: true }).fill("Estudar Ruby");
+  await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+  await page.getByRole("button", { name: "Estudar Ruby", exact: true }).click();
+  const completionIds: string[] = [];
+  await page.route("**/v1/tasks/*/commands", async route => {
+    const command = route.request().postDataJSON();
+    if (command.type === "task.complete") {
+      completionIds.push(command.event_id);
+      if (completionIds.length === 1) {
+        const response = await route.fetch();
+        expect(response.ok()).toBeTruthy();
+        await route.abort();
+        return;
+      }
+    }
+    await route.continue();
+  });
+
+  await page.getByRole("button", { name: "Concluir tarefa" }).click();
+  const result = page.getByRole("dialog", { name: "Tarefa concluída!" });
+  await expect(page.getByRole("button", { name: "Tentar sincronizar" })).toBeEnabled();
+  await expect(result).toBeHidden();
+  await page.reload();
+  await page.getByRole("button", { name: "Estudar Ruby", exact: true }).click();
+  await page.getByRole("button", { name: "Tentar sincronizar" }).click();
+  await expect(result.getByText("+10 XP", { exact: true })).toBeVisible();
+  expect(completionIds).toHaveLength(2);
+  expect(completionIds[0]).toEqual(completionIds[1]);
+  await result.getByRole("button", { name: "Voltar à trilha" }).click();
+  await page.getByRole("button", { name: "Estudar Ruby", exact: true }).click();
+  await page.getByRole("button", { name: "Reabrir tarefa" }).click();
+  await page.getByRole("button", { name: "Voltar à tarefa" }).click();
+  await page.getByRole("button", { name: "Concluir tarefa" }).click();
+  await expect(result.getByText("Você já recebeu a recompensa desta tarefa.")).toBeVisible();
+  const history = await page.request.get("/v1/tasks/rewards");
+  expect(await history.json()).toMatchObject({ total_xp: 10, rewards: [{ task_title: "Estudar Ruby" }] });
+});
+
+test("finishing offline saves the intention without claiming a reward", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openGuest(page);
+  await page.getByLabel("Título", { exact: true }).fill("Separar os materiais");
+  await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+  await context.setOffline(true);
+
+  await page.getByRole("button", { name: "Concluir tarefa", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Tentar sincronizar" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Missão cumprida!" })).toBeHidden();
+  const local = await readLocal(page);
+  expect(local.tasks).toMatchObject([{ status: "completed", sync_status: "pending" }]);
+  expect(local.tasks[0]).not.toHaveProperty("reward");
+  expect(local.commands).toEqual(expect.arrayContaining([expect.objectContaining({ type: "task.complete" })]));
+
+  await context.setOffline(false);
+  await page.getByRole("button", { name: "Tentar sincronizar" }).click();
+  await expect(page.getByRole("dialog", { name: "Missão cumprida!" })).toBeVisible();
 });
 
 test("desktop_day_filters_empty_is_read_only and archived tasks can be restored", async ({ page }) => {
@@ -714,7 +809,7 @@ test("cancel_confirmation_is_noop", async ({ page }) => {
   const task = await saveTaskForSubtasks(page);
   await addSubtask(task, "Copos");
   const before = await readLocal(page);
-  const opener = task.getByRole("button", { name: "Prévia de conclusão" });
+  const opener = task.getByRole("button", { name: "Concluir tarefa", exact: true });
   const dialog = page.getByRole("dialog", { name: "Concluir mesmo com passos pendentes?" });
   const cancel = dialog.getByRole("button", { name: "Cancelar" });
 

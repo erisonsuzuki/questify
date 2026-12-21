@@ -20,9 +20,22 @@ export interface LocalTask extends TaskAttributes {
   archived_at?: string | null;
   version: number;
   created_at: string;
-  sync_status: "pending";
+  sync_status: "pending" | "synced";
   subtasks?: Subtask[];
   subtasks_revision?: number;
+  pending_completion_id?: string;
+  delivered?: { version: number; subtasks_revision: number };
+  reward?: TaskRewardReceipt;
+}
+
+export interface TaskRewardReceipt {
+  task_id: string;
+  task_title: string;
+  xp: number;
+  leaves: number;
+  play_credit: number;
+  care: { need: "food" | "hygiene" | "sleep" | "fun"; points: number } | null;
+  items: { id: string; name: string; quantity: number }[];
 }
 
 export interface Subtask {
@@ -47,7 +60,15 @@ export type TaskIntention = IntentionEnvelope & (
   | { type: "task.edit"; expected_version: number; payload: TaskAttributes }
   | { type: "task.archive" | "task.restore" | "task.delete"; expected_version: number; payload: Record<string, never> }
   | { type: "task.subtasks.replace"; expected_version: number; payload: { subtasks: Subtask[] } }
+  | { type: "task.complete"; expected_version: number; payload: { checklist_revision: number; allow_open_steps: boolean } }
+  | { type: "task.reopen"; expected_version: number; payload: { checklist_revision: number } }
 );
+
+export type TaskCommandResponse = {
+  task: { id: string; version: number; subtasks_revision: number } | null;
+  outcome?: "granted" | "already_granted" | "reopened";
+  reward?: TaskRewardReceipt | null;
+};
 
 export function wallAt(instant: number, zone: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
