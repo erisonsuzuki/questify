@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   beginGuest, beginLocalGuest, currentScope, logoutEmptyFoundation,
   observeIdentity, refreshIdentity, restoreLocalScope
 } from "./boundary";
 import { ApiFailure } from "./api";
 import { TaskWorkspace } from "./features/tasks/TaskWorkspace";
+import { TaskRewardHistory } from "./features/tasks/TaskRewardHistory";
 import { DesktopNavigation, ShellNavigation } from "./components/ShellNavigation";
 import type { DesktopTaskView } from "./features/tasks/task-navigation";
 import questifySymbol from "./brand/questify-symbol.svg";
@@ -19,6 +20,8 @@ export function App() {
   const [ready, setReady] = useState(false);
   const [initialized, setInitialized] = useState(false);
   const [desktopView, setDesktopView] = useState<DesktopTaskView>("trail");
+  const [showingRewards, setShowingRewards] = useState(false);
+  const rewardOpener = useRef<HTMLElement>(null);
   const profile = useRef<HTMLDialogElement>(null);
 
   function snapshot() {
@@ -33,7 +36,12 @@ export function App() {
     const stop = observeIdentity(() => {
       if (!live) return;
       const value = snapshot();
-      if (!value) { setReady(false); setStatus("Sessão alterada. Reconecte para continuar."); }
+      if (!value) {
+        rewardOpener.current = null;
+        setShowingRewards(false);
+        setReady(false);
+        setStatus("Sessão alterada. Reconecte para continuar.");
+      }
     });
     void (async () => {
       try {
@@ -69,6 +77,26 @@ export function App() {
     })();
     return () => { live = false; stop(); };
   }, []);
+
+  useLayoutEffect(() => {
+    if (showingRewards || !rewardOpener.current) return;
+    const opener = rewardOpener.current;
+    rewardOpener.current = null;
+    const target = opener.getClientRects().length ? opener : document.getElementById("tasks-title");
+    target?.focus();
+  }, [showingRewards]);
+
+  function openRewards() {
+    if (showingRewards) return;
+    rewardOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setShowingRewards(true);
+  }
+
+  function openTaskView(view?: DesktopTaskView) {
+    if (view) setDesktopView(view);
+    rewardOpener.current = null;
+    setShowingRewards(false);
+  }
 
   async function connect() {
     try {
@@ -114,13 +142,14 @@ export function App() {
             <img src={questifySymbol} alt="" width="56" height="56" />
             <div><span className="wordmark">Questify</span><p>Cozy Guild</p></div>
           </div>
-          <DesktopNavigation tasksAvailable={tasksAvailable} view={desktopView} onView={setDesktopView} />
+          <DesktopNavigation tasksAvailable={tasksAvailable} view={showingRewards ? "rewards" : desktopView}
+            onView={openTaskView} onRewards={openRewards} />
           <button type="button" className="app-avatar" aria-label="Sua sessão" aria-haspopup="dialog" onClick={openProfile}>
             <img src={pandaAvatar} alt="" width="40" height="40" />
           </button>
         </div>
       </header>
-      <ShellNavigation tasksAvailable={tasksAvailable} onProfile={openProfile} />
+      <ShellNavigation tasksAvailable={tasksAvailable} onProfile={openProfile} onTasks={() => openTaskView()} />
       <dialog ref={profile} className="profile-dialog" aria-labelledby="profile-title">
         <h2 id="profile-title">Sua sessão</h2>
         {!canLeave && <p>Nenhuma sessão disponível para encerrar.</p>}
@@ -150,7 +179,12 @@ export function App() {
           </div>
           {!namespace && <p>Companheiro, sono e progresso ainda não estão disponíveis.</p>}
         </section>}
-        {ready && namespace && <TaskWorkspace key={namespace} desktopView={desktopView} onDesktopView={setDesktopView} />}
+        {ready && namespace && <>
+          <div hidden={showingRewards}>
+            <TaskWorkspace key={namespace} desktopView={desktopView} onDesktopView={setDesktopView} onRewards={openRewards} />
+          </div>
+          {showingRewards && <TaskRewardHistory key={namespace} onBack={() => setShowingRewards(false)} />}
+        </>}
       </main>
     </div>
   );

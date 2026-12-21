@@ -1,3 +1,5 @@
+import rewardRules from "../../../../config/task_reward_rules.json";
+
 export type Category = "casa" | "autocuidado" | "rotina" | "estudo" |
   "trabalho" | "exercicio" | "projetos" | "other";
 export type Priority = "baixa" | "media" | "alta";
@@ -31,6 +33,8 @@ export interface LocalTask extends TaskAttributes {
 export interface TaskRewardReceipt {
   task_id: string;
   task_title: string;
+  category: Category;
+  awarded_at: string;
   xp: number;
   leaves: number;
   play_credit: number;
@@ -174,9 +178,34 @@ export function validateTask(value: TaskAttributes): TaskAttributes {
 }
 
 export function rewardPreview(category: Category): string {
-  const care: Record<Category, string> = {
-    casa: "comida", autocuidado: "higiene", rotina: "sono", estudo: "diversão",
-    trabalho: "diversão", exercicio: "diversão", projetos: "ferramenta temática a definir", other: "sem prêmio adicional"
-  };
-  return `Prévia provisória: 10 XP + 5 folhas; ${care[category]}. Nenhum prêmio foi concedido.`;
+  const rule = rewardRules.categories[category];
+  const items: Record<string, { name: string }> = rewardRules.items;
+  const extras = "items" in rule ? rule.items.map(id => items[id].name) : [];
+  if ("care" in rule) {
+    const label = category === "exercicio" ? "energia" : careLabels[rule.care.need].toLocaleLowerCase("pt-BR");
+    extras.unshift(`${label} (+${rule.care.points})`);
+  }
+  const { xp, leaves } = rewardRules.base;
+  return `Prévia provisória: ${xp} XP + ${leaves} folhas; ${extras.join(" · ") || "sem prêmio adicional"}. Nenhum prêmio foi concedido.`;
+}
+
+const careLabels: Readonly<Record<string, string>> = { food: "Comida", hygiene: "Higiene", sleep: "Sono", fun: "Diversão" };
+
+export function rewardAmounts(reward: TaskRewardReceipt) {
+  const amounts: { icon: "star" | "leaf" | "heart" | "gift" | "play"; label: string }[] = [
+    { icon: "star", label: `+${reward.xp} XP` },
+    { icon: "leaf", label: `+${reward.leaves} folhas` }
+  ];
+  if (reward.care && reward.care.points > 0) {
+    const label = reward.category === "exercicio" ? "Energia" : careLabels[reward.care.need];
+    amounts.push({ icon: "heart", label: `+${reward.care.points} ${label}` });
+  }
+  for (const item of reward.items) {
+    amounts.push({ icon: "gift", label: item.quantity > 1 ? `${item.quantity} × ${item.name}` : item.name });
+  }
+  if (reward.play_credit > 0) {
+    const credit = reward.play_credit === 1 ? "crédito" : "créditos";
+    amounts.push({ icon: "play", label: `${reward.play_credit} ${credit} para brincar` });
+  }
+  return amounts;
 }

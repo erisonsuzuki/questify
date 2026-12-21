@@ -49,7 +49,7 @@ test("visual_shell_navigation_available", async ({ page }) => {
   const trail = nav.getByRole("button", { name: "Trilha", exact: true });
   const tasks = nav.getByRole("button", { name: "Tarefas", exact: true });
   await expect(trail).toHaveAttribute("aria-current", "page");
-  await expect(nav.getByRole("button", { name: "Recompensas — Em breve", exact: true })).toBeDisabled();
+  await expect(nav.getByRole("button", { name: "Recompensas", exact: true })).toBeEnabled();
   await tasks.click();
   await expect(tasks).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("region", { name: "Tarefas salvas" })).toBeVisible();
@@ -293,7 +293,7 @@ test("visual_token_palette_and_wrapping", async ({ page }) => {
     await expect(title).toHaveCSS("border-top-width", "1px");
     const preview = page.locator(".task-form .reward-preview");
     await expect(preview).toHaveCSS("background-color", width === 1440 ? "rgb(247, 243, 232)" : "rgb(230, 239, 223)");
-    await expect(preview).toContainText("ferramenta temática a definir");
+    await expect(preview).toContainText("Mapa");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
 });
@@ -492,6 +492,7 @@ test("finish task confirms open steps and shows the server reward on desktop", a
   const result = page.getByRole("dialog", { name: "Missão cumprida!" });
   await expect(result.getByText("+10 XP", { exact: true })).toBeVisible();
   await expect(result.getByText("Bambu", { exact: true })).toBeVisible();
+  await expect(result.getByText("1 crédito para brincar", { exact: true }).locator('[data-icon="play"]')).toBeVisible();
   if (process.env.QUESTIFY_VISUAL_CAPTURE === "1") {
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: "/tmp/opencode/questify-p07-completion-actual.png" });
@@ -501,6 +502,72 @@ test("finish task confirms open steps and shows the server reward on desktop", a
   await expect(page.getByRole("checkbox", { name: "Guardar o caderno" })).not.toBeChecked();
   await page.reload();
   await expect(page.getByRole("button", { name: "Reabrir tarefa" })).toBeVisible();
+});
+
+test("reward history shows confirmed receipts from the prototype navigation", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openGuest(page);
+  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+  const rewards = page.getByRole("button", { name: "Recompensas", exact: true });
+  await expect(rewards).toBeEnabled();
+  await rewards.click();
+  const heading = page.getByRole("heading", { name: "Recompensas", exact: true });
+  await expect(heading).toBeFocused();
+  await expect(page.getByText("Nenhuma recompensa recebida ainda.")).toBeVisible();
+  await expect(rewards).toHaveAttribute("aria-current", "page");
+
+  const trail = page.getByRole("button", { name: "Trilha", exact: true });
+  await trail.click();
+  await openTaskEditor(page);
+  await page.getByLabel("Título", { exact: true }).fill("Separar os materiais");
+  await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+  await openTaskEditor(page);
+  await page.getByLabel("Título", { exact: true }).fill("Revisar o projeto");
+  await page.getByLabel("Categoria (opcional)").selectOption("projetos");
+  await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+  await page.getByRole("button", { name: "Concluir tarefa" }).click();
+  await page.getByRole("dialog", { name: "Missão cumprida!" }).getByRole("button", { name: "Ver próxima tarefa" }).click();
+  await expect(page.getByRole("heading", { name: "Separar os materiais" })).toBeVisible();
+
+  await context.setOffline(true);
+  await rewards.click();
+  await expect(page.getByRole("alert")).toContainText("Não foi possível carregar o histórico");
+  await context.setOffline(false);
+  await page.getByRole("button", { name: "Tentar novamente" }).click();
+  const history = page.getByRole("region", { name: "Histórico de recompensas" });
+  const receipt = history.getByRole("list", { name: "Recompensas recebidas", exact: true }).getByRole("listitem");
+  await expect(receipt).toHaveCount(1);
+  await expect(receipt).toContainText("Revisar o projeto");
+  await expect(receipt).toContainText("+10 XP");
+  await expect(receipt).toContainText("Mapa");
+  for (const icon of ["star", "leaf", "gift", "play"]) {
+    const rewardIcon = receipt.locator(`svg[data-icon="${icon}"]`);
+    await expect(rewardIcon).toBeVisible();
+    await expect(rewardIcon).toHaveAttribute("aria-hidden", "true");
+  }
+  const creditOffset = await receipt.getByText("1 crédito para brincar", { exact: true }).evaluate(credit => {
+    const text = credit.getBoundingClientRect();
+    const star = credit.parentElement!.querySelector('svg[data-icon="star"]')!.getBoundingClientRect();
+    return Math.abs(text.top + text.height / 2 - star.top - star.height / 2);
+  });
+  expect(creditOffset, "play credit should be vertically aligned with the reward icons").toBeLessThanOrEqual(1);
+  await expect(page.getByText("10 XP acumulados")).toBeVisible();
+
+  if (process.env.QUESTIFY_VISUAL_CAPTURE === "1") {
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: "/tmp/opencode/questify-p07-history-actual.png" });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(history).toBeVisible();
+  if (process.env.QUESTIFY_VISUAL_CAPTURE === "1") {
+    await page.screenshot({ path: "/tmp/opencode/questify-p07-history-mobile-actual.png" });
+  }
+  await page.getByRole("button", { name: "Voltar às tarefas" }).click();
+  const mobileHistory = page.getByRole("button", { name: "Histórico de recompensas" });
+  await mobileHistory.click();
+  await expect(receipt).toHaveCount(1);
+  await page.getByRole("button", { name: "Voltar às tarefas" }).click();
+  await expect(mobileHistory).toBeFocused();
 });
 
 test("mobile completion retries a lost server reply without granting again", async ({ page }) => {

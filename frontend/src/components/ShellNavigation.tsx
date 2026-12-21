@@ -10,8 +10,9 @@ const entries = [
   { label: "Configurações", mobileLabel: "Perfil", profile: true, icon: "M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-8 0v6" }
 ];
 
-export function DesktopNavigation({ tasksAvailable, view, onView }: {
-  tasksAvailable: boolean; view: DesktopTaskView; onView: (view: DesktopTaskView) => void;
+export function DesktopNavigation({ tasksAvailable, view, onView, onRewards }: {
+  tasksAvailable: boolean; view: DesktopTaskView | "rewards"; onView: (view: DesktopTaskView) => void;
+  onRewards: () => void;
 }) {
   return <nav aria-label="Navegação principal" className="desktop-shell-nav">
     <button type="button" disabled={!tasksAvailable} onClick={() => onView("trail")}
@@ -22,13 +23,16 @@ export function DesktopNavigation({ tasksAvailable, view, onView }: {
       aria-current={tasksAvailable && view === "list" ? "page" : undefined}>
       <TaskIcon name="list" />Tarefas
     </button>
-    <button type="button" disabled aria-label="Recompensas — Em breve">
+    <button type="button" disabled={!tasksAvailable} onClick={onRewards}
+      aria-current={tasksAvailable && view === "rewards" ? "page" : undefined}>
       <TaskIcon name="trophy" />Recompensas
     </button>
   </nav>;
 }
 
-export function ShellNavigation({ tasksAvailable, onProfile }: { tasksAvailable: boolean; onProfile: () => void }) {
+export function ShellNavigation({ tasksAvailable, onProfile, onTasks }: {
+  tasksAvailable: boolean; onProfile: () => void; onTasks: () => void;
+}) {
   return <nav aria-label="Navegação principal" className="shell-nav">
     {entries.map(entry => {
       const isTasks = entry.href === "#tasks-title";
@@ -44,7 +48,7 @@ export function ShellNavigation({ tasksAvailable, onProfile }: { tasksAvailable:
 
       if (entry.href && (!isTasks || tasksAvailable)) {
         return <a key={entry.label} href={entry.href} className="nav-item"
-          aria-current={active ? "location" : undefined}>{contents}</a>;
+          aria-current={active ? "location" : undefined} onClick={isTasks ? onTasks : undefined}>{contents}</a>;
       }
 
       return <button key={entry.label} type="button" disabled className="nav-item"

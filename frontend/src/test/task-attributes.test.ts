@@ -44,6 +44,11 @@ it("dst_gaps_reject_and_repeated_times_require_choice", () => {
 
 it("preview_is_not_a_grant", () => {
   expect(rewardPreview("casa")).toContain("10 XP + 5 folhas; comida");
-  expect(rewardPreview("projetos")).toContain("a definir");
+  expect(rewardPreview("casa")).toContain("Bambu");
+  expect(rewardPreview("trabalho")).toContain("Teclado mini");
+  expect(rewardPreview("estudo")).not.toContain("Teclado mini");
+  expect(rewardPreview("projetos")).toContain("Mapa");
+  expect(rewardPreview("exercicio")).toContain("energia");
   expect(rewardPreview("other")).toContain("sem prêmio adicional");
+  expect(rewardPreview("casa")).toContain("Nenhum prêmio foi concedido");
 });

@@ -210,14 +210,24 @@
 .task-completion-result > .task-status { display: flex; width: max-content; align-items: center; }
 .task-completion-result > img { display: block; margin: var(--q-space-3) auto; }
 .task-completion-result > button + button { margin-block-start: var(--q-space-2); }
-.task-earned-rewards {
+.task-reward-amounts {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: var(--q-space-1) var(--q-space-3);
+}
+.task-reward-amount {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--q-space-1);
+}
+.task-reward-amount .desktop-task-icon { flex: none; width: 1em; height: 1em; }
+.task-reward-amount [data-icon="star"] { fill: var(--q-gold); color: var(--q-warning); }
+.task-reward-amount [data-icon="leaf"] { fill: var(--q-sage); color: var(--q-moss); }
+.task-earned-rewards {
   justify-content: center;
-  gap: var(--q-space-3);
   padding: var(--q-space-4);
   border-radius: var(--q-radius-sm);
-  list-style: none;
   background: var(--q-parchment);
   color: var(--q-forest-deep);
   font-weight: 700;

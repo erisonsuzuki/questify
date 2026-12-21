@@ -1,9 +1,8 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import type { CompletionResult } from "./TaskCompletion";
+import { RewardAmounts } from "./RewardAmounts";
 import { TaskIcon } from "./TaskIcon";
 import celebratingPanda from "../../brand/task-celebrate.webp";
-
-const needs = { food: "Comida", hygiene: "Higiene", sleep: "Sono", fun: "Diversão" };
 
 export function TaskCompletionResult({ result, desktop = false, onClose, onNext }: {
   result: CompletionResult; desktop?: boolean; onClose: () => void; onNext?: () => void;
@@ -29,15 +28,9 @@ export function TaskCompletionResult({ result, desktop = false, onClose, onNext 
     <h2 id={`${id}-title`} ref={heading} tabIndex={-1}>{reopened ? "Tarefa reaberta"
       : desktop ? "Missão cumprida!" : "Tarefa concluída!"}</h2>
     <p>{result.task.title}</p>
-    {outcome === "granted" && reward && <>
-      <ul className="task-earned-rewards" aria-label="Recompensa recebida">
-        <li>+{reward.xp} XP</li>
-        <li>+{reward.leaves} folhas</li>
-        {reward.care && reward.care.points > 0 && <li>+{reward.care.points} {needs[reward.care.need]}</li>}
-        {reward.items.map(item => <li key={item.id}>{item.quantity > 1 && `${item.quantity} × `}{item.name}</li>)}
-      </ul>
-      {reward.play_credit > 0 && <p>Você ganhou {reward.play_credit} crédito para brincar.</p>}
-    </>}
+    {outcome === "granted" && reward &&
+      <p className="task-reward-amounts task-earned-rewards"><RewardAmounts reward={reward} /></p>
+    }
     {outcome === "already_granted" && <p>Você já recebeu a recompensa desta tarefa.</p>}
     {reopened && reward && <p>A recompensa que você recebeu foi mantida.</p>}
     {!reopened && onNext && <button type="button" className="task-finish-button" onClick={onNext}>Ver próxima tarefa</button>}

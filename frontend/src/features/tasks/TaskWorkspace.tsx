@@ -20,8 +20,8 @@ function observeLayout(update: () => void) {
   return () => query.removeEventListener("change", update);
 }
 
-export function TaskWorkspace({ desktopView, onDesktopView }: {
-  desktopView: DesktopTaskView; onDesktopView: (view: DesktopTaskView) => void;
+export function TaskWorkspace({ desktopView, onDesktopView, onRewards }: {
+  desktopView: DesktopTaskView; onDesktopView: (view: DesktopTaskView) => void; onRewards: () => void;
 }) {
   const desktop = useSyncExternalStore(observeLayout, () => window.matchMedia(desktopQuery).matches);
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -41,12 +41,13 @@ export function TaskWorkspace({ desktopView, onDesktopView }: {
   }, []);
 
   const props = { tasks, browserZone, now, readFailed };
-  return desktop ? <DesktopTaskWorkspace {...props} view={desktopView} onView={onDesktopView} /> : <MobileTaskWorkspace {...props} />;
+  return desktop ? <DesktopTaskWorkspace {...props} view={desktopView} onView={onDesktopView} />
+    : <MobileTaskWorkspace {...props} onRewards={onRewards} />;
 }
 
 export type TaskWorkspaceData = { tasks: LocalTask[]; browserZone: string; now: number; readFailed: boolean };
 
-function MobileTaskWorkspace({ browserZone, tasks, now, readFailed }: TaskWorkspaceData) {
+function MobileTaskWorkspace({ browserZone, tasks, now, readFailed, onRewards }: TaskWorkspaceData & { onRewards: () => void }) {
   const [displayZone, setDisplayZone] = useState(browserZone);
   const [view, setView] = useState<"list" | "trail">("list");
   const [filters, setFilters] = useState<TaskFilters>({ query: "", category: "", date: "", status: "active" });
@@ -126,6 +127,8 @@ function MobileTaskWorkspace({ browserZone, tasks, now, readFailed }: TaskWorksp
     <h1 id="tasks-title" className="tasks-screen-title" tabIndex={-1}>{screen === "subtasks" ? "Microtarefas"
       : screen === "details" ? "Detalhes da tarefa" : creating ? "Nova tarefa" : view === "trail" ? "Trilha de tarefas" : "Minhas tarefas"}</h1>
     {!screen && <p>Tarefas salvas neste dispositivo.</p>}
+    {!screen && !creating &&
+      <button type="button" className="task-secondary" onClick={onRewards}>Histórico de recompensas</button>}
     <div className="task-create" hidden={Boolean(screen) || !creating}>
       <button type="button" className="task-secondary" onClick={() => setCreating(false)}>Voltar para tarefas</button>
       <TaskPresentation><TaskEditor browserZone={browserZone} persist={createTask} /></TaskPresentation>

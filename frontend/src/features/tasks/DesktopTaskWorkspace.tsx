@@ -143,7 +143,7 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, view
   return <section className="tasks-workspace desktop-tasks" aria-labelledby="tasks-title">
     <div className="desktop-task-toolbar">
       <div className="desktop-toolbar-heading">
-        <h1 id="tasks-title">{map ? "Minha trilha" : "Tarefas"}</h1>
+        <h1 id="tasks-title" tabIndex={-1}>{map ? "Minha trilha" : "Tarefas"}</h1>
         <button type="button" className="task-secondary desktop-date-trigger" ref={dateOpener} aria-haspopup="dialog"
           onClick={() => setDateDraft(selectedDay)}>
           <TaskIcon name="calendar" />{selectedDay === today && "Hoje, "}
