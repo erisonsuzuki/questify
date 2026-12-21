@@ -297,7 +297,7 @@
 .desktop-task-row .desktop-node-marker { border-radius: 50%; aspect-ratio: 1; }
 
 .desktop-tasks .desktop-task-panel { display: grid; gap: var(--q-space-3); padding: var(--q-space-6); }
-.desktop-task-panel > * { margin: 0; }
+.desktop-task-panel > :not(dialog) { margin: 0; }
 .desktop-task-panel > h2 {
   font: 700 clamp(1.5rem, 2vw, 1.875rem)/1.16 var(--q-font-display);
   letter-spacing: -.035em;

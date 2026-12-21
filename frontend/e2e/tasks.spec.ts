@@ -585,7 +585,16 @@ test("desktop_day_filters_empty_is_read_only and archived tasks can be restored"
   expect(await readLocal(page)).toEqual(before);
   const options = page.getByRole("button", { name: "Mais opções", exact: true });
   await options.click();
-  await expect(page.getByRole("dialog", { name: "Opções da tarefa" })).toBeVisible();
+  const optionsDialog = page.getByRole("dialog", { name: "Opções da tarefa" });
+  await expect(optionsDialog).toBeVisible();
+  const modalOffset = await optionsDialog.evaluate(dialog => {
+    const { x, y, width, height } = dialog.getBoundingClientRect();
+    return Math.max(
+      Math.abs(x + width / 2 - document.documentElement.clientWidth / 2),
+      Math.abs(y + height / 2 - document.documentElement.clientHeight / 2)
+    );
+  });
+  expect(modalOffset, "task options should be centered in the viewport").toBeLessThanOrEqual(2);
   await page.keyboard.press("Escape");
   await expect(options).toBeFocused();
   await options.click();
