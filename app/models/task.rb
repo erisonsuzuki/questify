@@ -1,5 +1,5 @@
 class Task < ApplicationRecord
-  self.filter_attributes += %i[title description subtasks]
+  self.filter_attributes += %i[title description subtasks reward_snapshot]
   before_create { self.id ||= SecureRandom.uuid }
   belongs_to :user
   normalizes :title, with: ->(value) { value.gsub(/\A[[:space:]\uFEFF]+|[[:space:]\uFEFF]+\z/, "") }
@@ -11,12 +11,22 @@ class Task < ApplicationRecord
   validates :status, inclusion: { in: %w[pending completed] }
   validate :iana_time_zone
 
+  scope :with_reward_snapshot, -> {
+    joins("LEFT JOIN task_rewards ON task_rewards.task_id = tasks.id AND task_rewards.user_id = tasks.user_id")
+      .select("tasks.*, to_jsonb(task_rewards) AS reward_snapshot")
+  }
+
   def as_task_json
     attributes.slice("id", "title", "description", "category", "time_zone", "estimate_minutes", "priority", "status",
                      "subtasks", "subtasks_revision")
       .merge("due_at" => due_at&.utc&.iso8601(3), "trail_date" => trail_date&.iso8601, "version" => lock_version,
              "archived_at" => archived_at&.utc&.iso8601(3),
              "created_at" => created_at.utc.iso8601(3))
+  end
+
+  def as_sync_json
+    snapshot = self[:reward_snapshot]
+    as_task_json.merge("reward" => snapshot && TaskReward.instantiate(snapshot).as_receipt)
   end
 
   private

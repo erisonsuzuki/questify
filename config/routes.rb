@@ -3,6 +3,7 @@ Rails.application.routes.draw do
   namespace :v1 do
     resources :tasks, only: [:index, :show, :create, :update, :destroy] do
       get :rewards, on: :collection
+      post :sync, on: :collection, to: "task_sync#create"
       post :archive, on: :member
       post :restore, on: :member
       post :commands, on: :member, to: "task_commands#create"

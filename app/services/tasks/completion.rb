@@ -1,17 +1,21 @@
 module Tasks
   class Completion
-    def self.call(user:, id:, expected_version:, checklist_revision:, allow_open_steps:, action:)
+    def self.call(user:, id:, expected_version:, checklist_revision:, allow_open_steps:, action:, reconcile_completion: false)
       { "expected_version" => expected_version, "checklist_revision" => checklist_revision }.each do |field, value|
         raise Attributes::InvalidInput.new(field) unless value.is_a?(Integer) && value >= 0
       end
 
       user.with_lock do
         task = user.tasks.lock.find(id)
-        if task.archived_at? || task.lock_version != expected_version || task.subtasks_revision != checklist_revision
-          raise Change::Conflict
-        end
+        raise Change::Conflict if task.archived_at?
 
         rewards = user.task_rewards
+        if reconcile_completion && action == :complete && task.status == "completed"
+          reward = rewards.find_by!(task_id: task.id)
+          next { task: task, outcome: "already_granted", reward: reward, converged: true }
+        end
+        raise Change::Conflict if task.lock_version != expected_version || task.subtasks_revision != checklist_revision
+
         reward = rewards.find_by(task_id: task.id)
         case action
         when :complete

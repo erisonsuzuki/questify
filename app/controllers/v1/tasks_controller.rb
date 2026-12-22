@@ -12,7 +12,13 @@ module V1
     end
 
     def index
-      render json: { tasks: current_user.tasks.order(:created_at, :id).map(&:as_task_json) }
+      tasks = current_user.tasks.order(:created_at, :id)
+      if params.key?(:user_id)
+        raise ActiveRecord::RecordNotFound unless params[:user_id] == current_user.id
+        render json: { user_id: current_user.id, tasks: tasks.with_reward_snapshot.map(&:as_sync_json) }
+      else
+        render json: { tasks: tasks.map(&:as_task_json) }
+      end
     end
 
     def rewards
