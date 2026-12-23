@@ -364,6 +364,40 @@ async function readLocal(page: Page) {
   });
 }
 
+test("desktop empty trail creates the first task and restores focus", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.clock.setFixedTime(new Date("2026-12-23T12:00:00Z"));
+  await openGuest(page);
+  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+  const trail = page.getByRole("region", { name: "Trilha de tarefas" });
+  const firstTask = trail.getByRole("button", { name: "Criar primeira tarefa" });
+  await expect(trail.getByRole("heading", { name: "Uma nova trilha" })).toBeVisible();
+  await expect(firstTask).toBeVisible();
+
+  const date = page.getByRole("button", { name: "Hoje, 23 de dezembro", exact: true });
+  await date.click();
+  const dates = page.getByRole("dialog", { name: "Escolher dia" });
+  await expect(dates.getByLabel("Dia da trilha")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(date).toBeFocused();
+  await date.click();
+  await dates.getByRole("button", { name: "Amanhã", exact: true }).click();
+  await expect(page.getByRole("button", { name: "24 de dezembro", exact: true })).toBeFocused();
+  await expect(firstTask).toBeVisible();
+
+  await firstTask.click();
+  const editor = page.getByRole("dialog", { name: "Nova tarefa" });
+  await editor.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(firstTask).toBeFocused();
+  await firstTask.click();
+  await expect(editor.getByLabel("Dia na trilha", { exact: true })).toHaveValue("2026-12-24");
+  await editor.getByLabel("Título", { exact: true }).fill("Preparar a primeira trilha");
+  await editor.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+  await expect(trail.getByRole("button", { name: "Preparar a primeira trilha", exact: true })).toBeVisible();
+  await expect(firstTask).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Nova tarefa", exact: true })).toBeFocused();
+});
+
 test("desktop_save_first_stage_without_steps and desktop_trail_date_and_future_nodes", async ({ page, context }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.clock.setFixedTime(new Date("2026-12-18T12:00:00Z"));

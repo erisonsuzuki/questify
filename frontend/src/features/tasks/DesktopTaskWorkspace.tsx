@@ -12,6 +12,8 @@ import {
   nextTask, taskDateFormatter, taskDisplayStatus, taskTrailDate, visibleTasks, type DesktopTaskView, type TaskFilters
 } from "./task-navigation";
 import type { TaskWorkspaceData } from "./TaskWorkspace";
+import curiousPanda from "../../brand/panda-curious.png";
+import idlePanda from "../../brand/task-idle-panda.png";
 import trailPanda from "../../brand/task-panda.webp";
 import valley from "../../brand/task-valley.webp";
 import "./desktop-tasks.css";
@@ -58,6 +60,7 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, sync
   const deadlineTime = new Intl.DateTimeFormat("pt-BR", { timeZone: zone, hour: "2-digit", minute: "2-digit" });
   const dialog = useRef<HTMLDialogElement>(null);
   const createOpener = useRef<HTMLButtonElement>(null);
+  const createInvoker = useRef<HTMLButtonElement | null>(null);
   const dateOpener = useRef<HTMLButtonElement>(null);
   const dateDialog = useRef<HTMLDialogElement>(null);
   const collectionHeading = useRef<HTMLHeadingElement>(null);
@@ -103,6 +106,11 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, sync
   function chooseTask(id: string) {
     setSelectedId(id);
     setSegment(undefined);
+  }
+
+  function openCreator(opener: HTMLButtonElement) {
+    createInvoker.current = opener;
+    setCreating(true);
   }
 
   function closeCompletion(next?: LocalTask) {
@@ -153,11 +161,11 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, sync
         </button>
       </div>
       <button type="button" className="desktop-task-primary" ref={createOpener} aria-haspopup="dialog"
-        onClick={() => setCreating(true)}>
+        onClick={event => openCreator(event.currentTarget)}>
         <TaskIcon name="plus" />Nova tarefa
       </button>
     </div>
-    <p className="desktop-task-notice">
+    <p className={notice ? "desktop-task-notice" : "desktop-sr-only"}>
       {!notice && "Tarefas salvas neste dispositivo."}
       <span role="status">{notice}</span>
     </p>
@@ -207,7 +215,7 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, sync
     <div className="desktop-task-grid">
       <section className={map ? "desktop-task-map" : "desktop-task-list"} aria-labelledby="desktop-collection-heading">
         {map && <img className="desktop-valley" src={valley} alt="" />}
-        <div className="desktop-map-progress">
+        <div className={map && !matching.length ? "desktop-sr-only" : "desktop-map-progress"}>
           <div className="desktop-map-legend">
             <h2 id="desktop-collection-heading" tabIndex={-1} ref={collectionHeading}>
               {map ? <><span className="desktop-sr-only">Trilha de tarefas</span><span aria-hidden="true">Progresso {scope === "day" ? "do dia" : "da trilha"}</span></> : "Tarefas salvas"}
@@ -220,9 +228,13 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, sync
           <p className={map ? "desktop-sr-only" : undefined}>{scope === "day" ? formatDay(selectedDay) : scope === "all" ? "Todos os dias" : "Sem dia na trilha"}</p>
         </div>
         {matching.length === 0 && <div className="desktop-empty-trail">
-          {map && <img src={trailPanda} alt="" />}
+          {map && <img src={curiousPanda} alt="" />}
           <h3>{tasks.length ? "Nenhuma tarefa encontrada" : "Uma nova trilha"}</h3>
           <p>{tasks.length ? "Escolha outro dia ou ajuste os filtros." : "Escolha uma tarefa pequena para começar."}</p>
+          {map && tasks.length === 0 && <button type="button" className="desktop-task-primary"
+            aria-haspopup="dialog" onClick={event => openCreator(event.currentTarget)}>
+            <TaskIcon name="plus" />Criar primeira tarefa
+          </button>}
         </div>}
         {map && points.length > 1 && <svg className="desktop-map-route" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <path d={route} />
@@ -261,14 +273,15 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, sync
           setNotice("");
           setCompletionResult(result);
         }} />
-      </aside> : <aside className="desktop-task-panel task-details">
-        <h2>Sem tarefa selecionada</h2>
+      </aside> : <aside className="desktop-task-panel desktop-task-panel-empty task-details" aria-labelledby="desktop-empty-selection">
+        <img src={idlePanda} alt="" />
+        <h2 id="desktop-empty-selection">Sem tarefa selecionada</h2>
         <p>Crie uma tarefa ou escolha outro dia.</p>
       </aside>}
     </div>
     {completionResult && <TaskCompletionResult result={completionResult} desktop
       onClose={() => closeCompletion()} onNext={nextAfterCompletion ? () => closeCompletion(nextAfterCompletion) : undefined} />}
-    {choosingDate && <dialog className="task-dialog desktop-task-dialog" ref={dateDialog} aria-labelledby="desktop-date-title"
+    {choosingDate && <dialog className="task-dialog desktop-task-dialog desktop-date-dialog" ref={dateDialog} aria-labelledby="desktop-date-title"
       onClose={() => { setDateDraft(null); dateOpener.current?.focus(); }}>
       <h2 id="desktop-date-title">Escolher dia</h2>
       <button type="button" className="desktop-editor-close" aria-label="Fechar seletor de dia"
@@ -284,7 +297,7 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, sync
           <input id="desktop-date-input" type="date" min="0001-01-01" max="9999-12-31" required
             value={dateDraft} onChange={event => setDateDraft(event.target.value)} />
         </div>
-        <div className="task-actions">
+        <div className="desktop-date-shortcuts">
           {["Ontem", "Hoje", "Amanhã"].map((label, index) => <button type="button" className="task-secondary"
             key={label} onClick={() => {
               chooseDay(index === 1 ? "" : shiftDay(today, index - 1));
@@ -296,7 +309,12 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, sync
     </dialog>}
     {creating && <dialog className="task-dialog desktop-task-dialog" ref={dialog} aria-labelledby="desktop-create-title"
       onCancel={event => { if (saving.current) event.preventDefault(); }}
-      onClose={() => { setCreating(false); createOpener.current?.focus(); }}>
+      onClose={() => {
+        setCreating(false);
+        const invoker = createInvoker.current;
+        createInvoker.current = null;
+        (invoker?.isConnected ? invoker : createOpener.current)?.focus();
+      }}>
       <h2 id="desktop-create-title">Nova tarefa</h2>
       <TaskEditor browserZone={browserZone} desktop={{ date: scope === "undated" ? null : scope === "all" ? today : selectedDay }}
         persist={async (input, steps) => {
@@ -312,9 +330,12 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, sync
             }
             setFilters({ query: "", category: "", date: "", status: "active" });
             chooseTask(task.id);
-             setNotice("Tarefa salva neste dispositivo.");
+            setNotice("Tarefa salva neste dispositivo.");
           } finally { saving.current = false; }
-        }} onCancel={() => dialog.current?.close()} onSaved={() => dialog.current?.close()} />
+        }} onCancel={() => dialog.current?.close()} onSaved={() => {
+          createInvoker.current = createOpener.current;
+          dialog.current?.close();
+        }} />
     </dialog>}
   </section>;
 }

@@ -39,7 +39,7 @@
   gap: var(--q-space-2);
 }
 
-.desktop-task-toolbar { gap: var(--q-space-3); }
+.desktop-task-toolbar { gap: var(--q-space-3); margin-bottom: var(--q-space-3); }
 .desktop-toolbar-heading {
   display: flex;
   flex-wrap: wrap;
@@ -54,6 +54,7 @@
   color: var(--q-forest-deep);
 }
 .desktop-task-toolbar .desktop-date-trigger {
+  min-height: 2.5rem;
   border-color: var(--trail-edge);
   background: var(--trail-paper);
   color: var(--q-muted);
@@ -83,6 +84,7 @@
   margin-bottom: var(--q-space-4);
 }
 .desktop-day-controls { flex: 1 1 auto; }
+.desktop-day-controls button, .desktop-tasks .task-filter-panel summary { min-height: 2.5rem; }
 .desktop-day-controls > button:first-child, .desktop-day-controls > button:nth-of-type(2) {
   min-width: var(--q-control-size);
   padding-inline: var(--q-space-2);
@@ -95,7 +97,6 @@
 .desktop-tasks .task-filter-panel { margin: 0; }
 .desktop-tasks .task-filter-panel[open] { flex-basis: 100%; }
 .desktop-tasks .task-filter-panel summary {
-  min-height: var(--q-control-size);
   padding: var(--q-space-2) var(--q-space-3);
   border: 1px solid var(--trail-edge);
   border-radius: var(--q-radius-sm);
@@ -104,7 +105,7 @@
 
 .desktop-task-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(16rem, 29vw, 24rem);
+  grid-template-columns: minmax(0, 1fr) clamp(21.625rem, 30vw, 27.4375rem);
   gap: var(--q-space-6);
   align-items: start;
 }
@@ -177,6 +178,10 @@
   transform: translate(-50%, -50%);
   width: min(85%, 25rem);
   margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: var(--q-space-3);
+  border: 1px solid var(--trail-edge);
 }
 .desktop-empty-trail {
   width: fit-content;
@@ -188,9 +193,24 @@
   box-shadow: var(--trail-shadow);
   text-align: center;
 }
-.desktop-empty-trail img { width: min(8rem, 100%); }
+.desktop-empty-trail img { width: min(8.25rem, 100%); }
 .desktop-empty-trail h3 { font: 700 1.3125rem/1.2 var(--q-font-display); }
 .desktop-empty-trail :last-child { margin-bottom: 0; }
+.desktop-task-map .desktop-empty-trail h3 {
+  margin: 0;
+  font-size: 1.75rem;
+  color: var(--q-forest-deep);
+}
+.desktop-task-map .desktop-empty-trail p { margin: 0; }
+.desktop-empty-trail button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--q-space-2);
+  padding-block: var(--q-space-2);
+  border-radius: var(--q-radius-sm);
+  font-weight: 700;
+}
 
 .desktop-task-node {
   position: absolute;
@@ -303,6 +323,9 @@
   letter-spacing: -.035em;
   color: var(--q-forest-deep);
 }
+.desktop-tasks .desktop-task-panel-empty { justify-items: center; text-align: center; }
+.desktop-task-panel-empty img { width: min(8.25rem, 100%); }
+.desktop-task-panel-empty > h2 { font-size: 1.3125rem; }
 .desktop-task-panel .task-status, .desktop-task-meta span { display: inline-flex; align-items: center; gap: .375rem; }
 .desktop-task-panel .task-status { margin: 0; width: fit-content; font-size: .875rem; font-weight: 700; padding: .3125rem .6875rem; }
 .desktop-panel-header { display: flex; align-items: center; justify-content: space-between; gap: var(--q-space-2); }
@@ -405,6 +428,16 @@
 }
 .desktop-task-dialog .desktop-editor-close:hover:not(:disabled) { background: var(--q-surface-sage); }
 .desktop-date-form, .desktop-options-actions { display: grid; gap: var(--q-space-3); }
+.desktop-date-dialog > h2 { padding-inline-end: var(--q-control-size); }
+.desktop-date-dialog .desktop-date-form { gap: var(--q-space-4); }
+.desktop-date-shortcuts { display: flex; flex-wrap: wrap; gap: var(--q-space-3); }
+.desktop-date-dialog .desktop-date-form :is(input, button) {
+  min-height: 2.875rem;
+  padding-block: var(--q-space-2);
+  border-radius: var(--q-radius-sm);
+}
+.desktop-date-form button { font-weight: 700; }
+.desktop-date-form .task-secondary { background: var(--trail-paper); color: var(--q-forest-deep); }
 .desktop-options-actions button {
   display: inline-flex;
   align-items: center;
