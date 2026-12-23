@@ -1,4 +1,5 @@
 import { test, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import type { LocalTask, TaskIntention } from "../src/features/tasks/attributes";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -347,13 +348,14 @@ test("offline_deadline_roundtrip", async ({ page, context }) => {
 });
 
 async function readLocal(page: Page) {
+  type TaskStores = { tasks: LocalTask; outbox: TaskIntention };
   return page.evaluate(async () => {
     const open = indexedDB.open("questify-boundary");
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       open.onsuccess = () => resolve(open.result); open.onerror = () => reject(open.error);
     });
     try {
-      const read = (store: string) => new Promise<unknown[]>((resolve, reject) => {
+      const read = <Store extends keyof TaskStores>(store: Store) => new Promise<TaskStores[Store][]>((resolve, reject) => {
         const request = database.transaction(store).objectStore(store).getAll();
         request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
       });
@@ -780,8 +782,7 @@ test("one_of_four_keeps_parent_pending", async ({ page, context }) => {
   expect(tasks).toEqual([expect.objectContaining({ status: "pending" })]);
   expect(commands).toHaveLength(6);
   expect(commands).toEqual(expect.arrayContaining([expect.objectContaining({ type: "task.create" })]));
-  expect(commands.filter(command =>
-    (command as { type: string }).type === "task.subtasks.replace")).toHaveLength(5);
+  expect(commands.filter(command => command.type === "task.subtasks.replace")).toHaveLength(5);
 });
 
 test("order_estimates_persist", async ({ page, context }) => {
