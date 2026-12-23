@@ -6,6 +6,7 @@ import {
 import { ApiFailure } from "./api";
 import { TaskWorkspace } from "./features/tasks/TaskWorkspace";
 import { TaskRewardHistory } from "./features/tasks/TaskRewardHistory";
+import { startTaskSync } from "./features/tasks/task-sync";
 import { DesktopNavigation, ShellNavigation } from "./components/ShellNavigation";
 import type { DesktopTaskView } from "./features/tasks/task-navigation";
 import questifySymbol from "./brand/questify-symbol.svg";
@@ -77,6 +78,10 @@ export function App() {
     })();
     return () => { live = false; stop(); };
   }, []);
+
+  useEffect(() => {
+    if (ready && namespace && currentScope()?.user_id) return startTaskSync(namespace);
+  }, [ready, namespace]);
 
   useLayoutEffect(() => {
     if (showingRewards || !rewardOpener.current) return;

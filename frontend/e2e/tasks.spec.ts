@@ -1,6 +1,10 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 } });
+
+function holdTaskSync(context: BrowserContext) {
+  return context.route("**/v1/tasks/sync", route => route.abort());
+}
 
 async function openGuest(page: Page) {
   await page.goto("/");
@@ -189,7 +193,8 @@ test("trail_list_details_match_responsive_hierarchy", async ({ page }) => {
   await capture("desktop");
 });
 
-test("valid_task_survives_reload", async ({ page }) => {
+test("valid_task_survives_reload", async ({ page, context }) => {
+  await holdTaskSync(context);
   await openGuest(page);
   await page.getByLabel("Título", { exact: true }).fill("Lavar a louça");
   await page.getByLabel("Descrição (opcional)").fill("Copos e pratos");
@@ -412,7 +417,8 @@ test("desktop_save_first_stage_without_steps and desktop_trail_date_and_future_n
   }
 });
 
-test("desktop_editor_back_preserves_draft, desktop_step_edits_update_total and desktop_checklist_updates_without_grants", async ({ page }) => {
+test("desktop_editor_back_preserves_draft, desktop_step_edits_update_total and desktop_checklist_updates_without_grants", async ({ page, context }) => {
+  await holdTaskSync(context);
   await page.setViewportSize({ width: 1440, height: 900 });
   await openGuest(page);
   await page.getByLabel("Título", { exact: true }).fill("Organizar o quarto");
@@ -576,9 +582,12 @@ test("mobile completion retries a lost server reply without granting again", asy
   await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
   await page.getByRole("button", { name: "Estudar Ruby", exact: true }).click();
   const completionIds: string[] = [];
-  await page.route("**/v1/tasks/*/commands", async route => {
-    const command = route.request().postDataJSON();
-    if (command.type === "task.complete") {
+  let releaseRetry!: () => void;
+  const retryGate = new Promise<void>(resolve => { releaseRetry = resolve; });
+  await page.route("**/v1/tasks/sync", async route => {
+    const events = route.request().postDataJSON().events as { type: string; event_id: string }[];
+    const command = events.find(event => event.type === "task.complete");
+    if (command) {
       completionIds.push(command.event_id);
       if (completionIds.length === 1) {
         const response = await route.fetch();
@@ -586,6 +595,7 @@ test("mobile completion retries a lost server reply without granting again", asy
         await route.abort();
         return;
       }
+      if (command.event_id === completionIds[0]) await retryGate;
     }
     await route.continue();
   });
@@ -597,6 +607,7 @@ test("mobile completion retries a lost server reply without granting again", asy
   await page.reload();
   await page.getByRole("button", { name: "Estudar Ruby", exact: true }).click();
   await page.getByRole("button", { name: "Tentar sincronizar" }).click();
+  releaseRetry();
   await expect(result.getByText("+10 XP", { exact: true })).toBeVisible();
   expect(completionIds).toHaveLength(2);
   expect(completionIds[0]).toEqual(completionIds[1]);
@@ -626,11 +637,59 @@ test("finishing offline saves the intention without claiming a reward", async ({
   expect(local.commands).toEqual(expect.arrayContaining([expect.objectContaining({ type: "task.complete" })]));
 
   await context.setOffline(false);
-  await page.getByRole("button", { name: "Tentar sincronizar" }).click();
-  await expect(page.getByRole("dialog", { name: "Missão cumprida!" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reabrir tarefa" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Missão cumprida!" })).toBeHidden();
 });
 
-test("desktop_day_filters_empty_is_read_only and archived tasks can be restored", async ({ page }) => {
+test("offline_retry_survives_interruption", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openGuest(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await context.setOffline(true);
+  await page.getByLabel("Título", { exact: true }).fill("Preparar a mochila");
+  await page.getByRole("button", { name: "Microtarefas", exact: true }).click();
+  await page.getByRole("button", { name: "+ Adicionar microtarefa", exact: true }).click();
+  await page.getByLabel("Microtarefa 1", { exact: true }).fill("Separar os livros");
+  await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+  const step = page.getByRole("checkbox", { name: "Separar os livros" });
+  await step.click();
+  await expect(step).toBeChecked();
+  await page.getByRole("button", { name: "Concluir tarefa", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Tentar sincronizar" })).toBeVisible();
+  const before = await readLocal(page);
+  expect(before.commands).toHaveLength(4);
+  expect(before.tasks[0]).not.toHaveProperty("reward");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Tentar sincronizar" })).toBeVisible();
+  expect(await readLocal(page)).toEqual(before);
+
+  const completionIds: string[] = [];
+  await page.route("**/v1/tasks/sync", async route => {
+    const events = route.request().postDataJSON().events as { type: string; event_id: string }[];
+    const completion = events.find(event => event.type === "task.complete");
+    if (completion) {
+      completionIds.push(completion.event_id);
+      if (completionIds.length === 1) {
+        const response = await route.fetch();
+        expect(response.ok()).toBeTruthy();
+        await route.abort();
+        return;
+      }
+    }
+    await route.continue();
+  });
+  await context.setOffline(false);
+  await expect.poll(() => completionIds.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(completionIds).size).toBe(1);
+  await expect(page.getByRole("button", { name: "Reabrir tarefa" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Missão cumprida!" })).toBeHidden();
+  const history = await page.request.get("/v1/tasks/rewards");
+  expect(await history.json()).toMatchObject({ total_xp: 10, rewards: [{ task_title: "Preparar a mochila" }] });
+  expect((await readLocal(page)).commands).toHaveLength(0);
+});
+
+test("desktop_day_filters_empty_is_read_only and archived tasks can be restored", async ({ page, context }) => {
+  await holdTaskSync(context);
   await page.setViewportSize({ width: 1440, height: 900 });
   await openGuest(page);
   await page.getByLabel("Título", { exact: true }).fill("Separar papéis");
@@ -702,6 +761,7 @@ async function addSubtask(task: Locator, title: string, estimate?: string) {
 }
 
 test("one_of_four_keeps_parent_pending", async ({ page, context }) => {
+  await holdTaskSync(context);
   const task = await saveTaskForSubtasks(page);
   for (const title of ["Pratos", "Copos", "Talheres", "Panelas"]) await addSubtask(task, title);
   const otherTab = await context.newPage();
@@ -758,29 +818,9 @@ test("trail_list_match", async ({ page }) => {
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
   }
   const completed = page.locator("[data-task-id]").filter({ hasText: "Guardar os livros" });
-  const completedId = (await completed.getAttribute("data-task-id"))!;
-  // P07 exposes completion; P06 only renders the persisted status.
-  await page.evaluate(async id => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const open = indexedDB.open("questify-boundary");
-      open.onsuccess = () => resolve(open.result);
-      open.onerror = () => reject(open.error);
-    });
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction("tasks", "readwrite");
-        const store = transaction.objectStore("tasks");
-        const read = store.getAll();
-        read.onsuccess = () => {
-          const row = read.result.find(task => task.id === id);
-          if (row) store.put({ ...row, status: "completed" });
-          else transaction.abort();
-        };
-        transaction.oncomplete = () => resolve();
-        transaction.onabort = () => reject(transaction.error ?? new Error("Fixture task not found"));
-      });
-    } finally { db.close(); }
-  }, completedId);
+  await openTaskDetails(completed);
+  await completed.getByRole("button", { name: "Concluir tarefa" }).click();
+  await page.getByRole("dialog", { name: "Tarefa concluída!" }).getByRole("button", { name: "Voltar à trilha" }).click();
   await page.reload();
   const list = page.getByRole("list", { name: "Tarefas salvas" });
   const trail = page.getByRole("list", { name: "Trilha de tarefas" });
@@ -822,7 +862,8 @@ test("filters_next_action_reachable", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Próxima pequena ação" })).toHaveCount(0);
 });
 
-test("destructive_cancel_preserves_task", async ({ page }) => {
+test("destructive_cancel_preserves_task", async ({ page, context }) => {
+  await holdTaskSync(context);
   const task = await saveTaskForSubtasks(page);
   await addSubtask(task, "Copos");
   await page.getByRole("button", { name: "Voltar aos detalhes" }).click();
@@ -881,7 +922,8 @@ test("edit_archive_and_delete_are_durable_offline", async ({ page, context }) =>
   ]) });
 });
 
-test("cancel_confirmation_is_noop", async ({ page }) => {
+test("cancel_confirmation_is_noop", async ({ page, context }) => {
+  await holdTaskSync(context);
   const task = await saveTaskForSubtasks(page);
   await addSubtask(task, "Copos");
   const before = await readLocal(page);
@@ -905,7 +947,8 @@ test("cancel_confirmation_is_noop", async ({ page }) => {
   expect(await readLocal(page)).toEqual(before);
 });
 
-test("rapid_save_creates_one_task_and_one_intention", async ({ page }) => {
+test("rapid_save_creates_one_task_and_one_intention", async ({ page, context }) => {
+  await holdTaskSync(context);
   await openGuest(page);
   await page.getByLabel("Título", { exact: true }).fill("Uma tarefa");
   await page.getByRole("button", { name: "Salvar tarefa", exact: true }).dblclick();
@@ -951,6 +994,7 @@ for (const capability of ["storage", "locks"] as const) {
 }
 
 test("cross_tab_invalidation_clears_private_form_and_list_without_deleting", async ({ page, context }) => {
+  await holdTaskSync(context);
   await openGuest(page);
   await page.getByLabel("Título", { exact: true }).fill("Privada");
   await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
@@ -998,6 +1042,7 @@ test("offline_local_guest_survives_reload_without_forging_or_binding_identity", 
 });
 
 test("pending_work_blocks_other_tab_logout_and_expiry_preserves_rows", async ({ page, context }) => {
+  await holdTaskSync(context);
   await openGuest(page);
   await page.getByLabel("Título", { exact: true }).fill("Não perder");
   await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
@@ -1025,6 +1070,7 @@ test("pending_work_blocks_other_tab_logout_and_expiry_preserves_rows", async ({ 
 });
 
 test("real_cross_tab_lock_serializes_save_before_pending_logout_check", async ({ page, context }) => {
+  await holdTaskSync(context);
   await openGuest(page);
   const other = await context.newPage();
   await other.goto("/");

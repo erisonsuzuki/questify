@@ -2,10 +2,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import Dexie from "dexie";
 import {
   BoundaryDatabase, boundaryDatabase as db, beginLocalGuest, beginGuest, currentScope,
-  refreshIdentity, restoreLocalScope, logoutEmptyFoundation
+  refreshIdentity, restoreLocalScope, logoutEmptyFoundation, identityGeneration
 } from "../boundary";
 import {
-  changeSubtasks, changeTaskLifecycle, createTask, editTask, listTasks, observeTasks, type SubtaskChange
+  acknowledgeTaskCommand, changeSubtasks, changeTaskLifecycle, createTask, editTask, hydrateTaskSnapshot,
+  keepTaskSyncFailure, listTasks, observeTasks, type SubtaskChange
 } from "../features/tasks/repository";
 import type { TaskAttributes } from "../features/tasks/attributes";
 
@@ -59,6 +60,40 @@ it("valid_task_survives_reload_repository", async () => {
     expect(commands).toHaveLength(1);
     expect(commands[0]).toMatchObject({ entity_id: task.id, type: "task.create", expected_version: 0, payload: input() });
   } finally { observer.close(); }
+});
+
+it("applies older acknowledgements without erasing a newer edit or a deferred deletion", async () => {
+  const task = await createTask(input());
+  const expected = { namespace, generation: identityGeneration() };
+  const create = await db.outbox.where("namespace").equals(namespace).first();
+  const server = { ...task, subtasks_revision: 0, trail_date: null };
+  await editTask(task.id, 0, { ...input(), title: "Título mais recente" });
+  await acknowledgeTaskCommand(create!, { task: server }, expected);
+  await hydrateTaskSnapshot([server], expected);
+  expect(await listTasks()).toMatchObject([{ title: "Título mais recente", version: 1, sync_status: "pending" }]);
+
+  const edit = await db.outbox.where("namespace").equals(namespace).first();
+  await changeTaskLifecycle(task.id, 1, "delete");
+  await acknowledgeTaskCommand(edit!, { task: { ...server, version: 1 } }, expected);
+  await hydrateTaskSnapshot([server], expected);
+  expect(await listTasks()).toEqual([]);
+  const deletion = await db.outbox.where("namespace").equals(namespace).first();
+  expect(deletion?.type).toBe("task.delete");
+  await acknowledgeTaskCommand(deletion!, { task: null }, expected);
+  expect(await db.outbox.where("namespace").equals(namespace).count()).toBe(0);
+});
+
+it("preserves rejected edits through hydration and rejects a reply from a sealed namespace", async () => {
+  const task = await createTask(input());
+  const expected = { namespace, generation: identityGeneration() };
+  const event = (await db.outbox.where("namespace").equals(namespace).first())!;
+  await keepTaskSyncFailure(event, "rejected", "invalid_task_command", expected);
+  await hydrateTaskSnapshot([], expected);
+  expect(await db.outbox.get(event.event_id)).toMatchObject({ state: "rejected", failure_code: "invalid_task_command" });
+  expect(await listTasks()).toMatchObject([{ id: task.id, sync_status: "rejected" }]);
+  globalThis.dispatchEvent(new StorageEvent("storage", { key: "questify-identity-invalidated" }));
+  await expect(acknowledgeTaskCommand(event, { task: { ...task, subtasks_revision: 0 } }, expected)).rejects.toThrow();
+  expect(await db.outbox.get(event.event_id)).toBeDefined();
 });
 
 it("invalid_title_writes_nothing", async () => {

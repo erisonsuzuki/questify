@@ -20,16 +20,21 @@ export async function api<T>(path: string, method = "GET", body?: Record<string,
     },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
-  const data: unknown = await response.json();
+  const data: unknown = await response.json().catch((error: unknown) => {
+    if (response.ok) throw error;
+    return null;
+  });
   if (!response.ok) {
     const error = data as { error?: { code?: string } };
-    throw new ApiFailure(response.status, error.error?.code ?? "request_failed");
+    throw new ApiFailure(response.status, error?.error?.code ?? "request_failed");
   }
   return data as T;
 }
 
-export async function bootstrap(): Promise<Bootstrap> {
+export async function bootstrap(expectedUser?: string, verifyScope?: () => void): Promise<Bootstrap> {
   const value = await api<Bootstrap>("/v1/bootstrap");
+  if (expectedUser && value.user?.id !== expectedUser) throw new ApiFailure(409, "sync_identity_changed");
+  verifyScope?.();
   csrf = value.csrf_token;
   return value;
 }

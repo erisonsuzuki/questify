@@ -22,12 +22,13 @@ export interface LocalTask extends TaskAttributes {
   archived_at?: string | null;
   version: number;
   created_at: string;
-  sync_status: "pending" | "synced";
+  sync_status: "pending" | "synced" | "conflict" | "rejected";
   subtasks?: Subtask[];
   subtasks_revision?: number;
   pending_completion_id?: string;
   delivered?: { version: number; subtasks_revision: number };
   reward?: TaskRewardReceipt;
+  settled_completion?: { event_id: string; result: TaskCommandResponse };
 }
 
 export interface TaskRewardReceipt {
@@ -56,7 +57,9 @@ interface IntentionEnvelope {
   user_id: string | null;
   entity_id: string;
   occurred_at: string;
-  state: "pending";
+  state: "pending" | "conflict" | "rejected";
+  failure_code?: string;
+  task_version?: number;
 }
 
 export type TaskIntention = IntentionEnvelope & (
@@ -68,11 +71,20 @@ export type TaskIntention = IntentionEnvelope & (
   | { type: "task.reopen"; expected_version: number; payload: { checklist_revision: number } }
 );
 
+export type ServerTask = TaskAttributes & Pick<LocalTask, "id" | "status" | "archived_at" | "version" | "created_at" | "subtasks"> & {
+  subtasks_revision: number;
+  reward?: TaskRewardReceipt | null;
+};
+
 export type TaskCommandResponse = {
-  task: { id: string; version: number; subtasks_revision: number } | null;
+  task: ServerTask | null;
   outcome?: "granted" | "already_granted" | "reopened";
   reward?: TaskRewardReceipt | null;
 };
+
+export type TaskSyncResult =
+  | { event_id: string; outcome: "applied" | "already_applied"; result: TaskCommandResponse }
+  | { event_id: string; outcome: "conflict" | "rejected" | "retry" | "blocked"; code: string; retry_after_seconds?: number };
 
 export function wallAt(instant: number, zone: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
