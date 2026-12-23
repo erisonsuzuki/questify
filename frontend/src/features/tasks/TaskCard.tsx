@@ -1,5 +1,6 @@
 import { categories, deadlineLabel, type LocalTask } from "./attributes";
 import { taskDisplayStatus } from "./task-navigation";
+import { taskSyncLabel } from "./TaskSyncStatus";
 
 export function TaskCard({ task, zone, now, current, position, onOpen }: {
   task: LocalTask; zone: string; now: number; current: boolean; position?: number;
@@ -17,7 +18,9 @@ export function TaskCard({ task, zone, now, current, position, onOpen }: {
         <span className="task-marker" aria-hidden="true" data-marker={status === "completed" ? "✓" : position} />
         <span className="task-row-copy">
           <span id={titleId} className="task-row-title">{task.title}</span>
-          <span className="task-row-meta" id={`${titleId}-meta`}>{categories[task.category]} · {deadline}</span>
+          <span className="task-row-meta" id={`${titleId}-meta`}>
+            {categories[task.category]} · {deadline} · {taskSyncLabel(task.sync_status, true)}
+          </span>
         </span>
         <span className="task-status" id={`${titleId}-status`}>{labels[status]}</span>
       </button>

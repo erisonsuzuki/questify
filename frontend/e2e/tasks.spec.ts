@@ -690,6 +690,114 @@ test("offline_retry_survives_interruption", async ({ page, context }) => {
   expect((await readLocal(page)).commands).toHaveLength(0);
 });
 
+test("two_clients_converge on one offline task completion and reward", async ({ page, context, browser }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openGuest(page);
+  await page.getByLabel("Título", { exact: true }).fill("Organizar a estante");
+  await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Organizar a estante" });
+  await expect(panel.getByText("Sincronizada", { exact: true })).toBeVisible();
+  const peerContext = await browser.newContext({ storageState: await context.storageState(), viewport: { width: 390, height: 844 } });
+  try {
+    const peer = await peerContext.newPage();
+    await peer.goto(page.url());
+    const peerTask = peer.getByRole("button", { name: "Organizar a estante", exact: true });
+    await peerTask.click();
+    await expect(peer.getByText("Sincronizada", { exact: true })).toBeVisible();
+    if (process.env.QUESTIFY_VISUAL_CAPTURE === "1") {
+      await peer.screenshot({ path: "/tmp/opencode/questify-p08-synced-mobile.png" });
+    }
+    await Promise.all([context.setOffline(true), peerContext.setOffline(true)]);
+    await Promise.all([page, peer].map(async client => {
+      await client.getByRole("button", { name: "Concluir tarefa", exact: true }).click();
+      await expect(client.getByRole("button", { name: "Tentar sincronizar" })).toBeVisible();
+      expect((await readLocal(client)).tasks[0].reward).toBeUndefined();
+    }));
+    const [first, second] = await Promise.all([page, peer].map(async client => (await readLocal(client)).commands[0]));
+    expect(first.event_id).not.toEqual(second.event_id);
+    expect(first.entity_id).toEqual(second.entity_id);
+
+    if (process.env.QUESTIFY_VISUAL_CAPTURE === "1") {
+      await page.screenshot({ path: "/tmp/opencode/questify-p08-pending-desktop.png" });
+      await peer.screenshot({ path: "/tmp/opencode/questify-p08-pending-mobile.png" });
+    }
+    await Promise.all([context.setOffline(false), peerContext.setOffline(false)]);
+    const settled = await Promise.all([page, peer].map(async client => {
+      await expect(client.getByRole("button", { name: "Reabrir tarefa" })).toBeVisible();
+      const local = await readLocal(client);
+      expect(local.commands).toHaveLength(0);
+      return local.tasks[0];
+    }));
+    expect(settled[0]).toMatchObject({ status: "completed", sync_status: "synced", version: 1, reward: { xp: 10 } });
+    expect(settled[1]).toMatchObject({ status: "completed", sync_status: "synced", version: 1, reward: settled[0].reward });
+    const history = await (await page.request.get("/v1/tasks/rewards")).json();
+    expect(history.total_xp).toBe(10);
+    expect(history.rewards).toHaveLength(1);
+  } finally {
+    await peerContext.close();
+  }
+});
+
+test("sync retry and conflict states keep the local edit visible", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let allowSync = false;
+  await context.route("**/v1/tasks/sync", route => allowSync
+    ? route.continue()
+    : route.fulfill({ status: 503, json: { error: { code: "unavailable" } } }));
+  await openGuest(page);
+  await page.getByLabel("Título", { exact: true }).fill("Revisar o roteiro");
+  await page.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
+  const sync = page.getByRole("region", { name: "Sincronização de tarefas" });
+  await expect(sync).toContainText("Não foi possível sincronizar agora.");
+  if (process.env.QUESTIFY_VISUAL_CAPTURE === "1") {
+    await page.screenshot({ path: "/tmp/opencode/questify-p08-retry-desktop.png" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: "/tmp/opencode/questify-p08-retry-mobile.png" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+  allowSync = true;
+  await sync.getByRole("button", { name: "Tentar novamente" }).click();
+  const details = page.getByRole("complementary", { name: "Revisar o roteiro" });
+  await expect(details.getByText("Sincronizada", { exact: true })).toBeVisible();
+  if (process.env.QUESTIFY_VISUAL_CAPTURE === "1") {
+    await page.screenshot({ path: "/tmp/opencode/questify-p08-synced-desktop.png" });
+  }
+
+  const [baseline] = (await readLocal(page)).tasks;
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Editar tarefa" }).click();
+  await page.getByLabel("Título", { exact: true }).fill("Minha edição local");
+  await page.getByRole("button", { name: "Microtarefas", exact: true }).click();
+  await page.getByRole("button", { name: "+ Adicionar microtarefa", exact: true }).click();
+  await page.getByLabel("Microtarefa 1", { exact: true }).fill("Passo que depende da edição");
+  await page.getByRole("button", { name: "Salvar alterações" }).click();
+  const identity = await (await page.request.get("/v1/bootstrap")).json();
+  const changed = await page.request.patch(`/v1/tasks/${baseline.id}`, {
+    headers: { "X-CSRF-Token": identity.csrf_token }, data: { title: "Edição do servidor", expected_version: baseline.version }
+  });
+  expect(changed.status()).toBe(200);
+  await context.setOffline(false);
+  await expect(page.getByText("Conflito de sincronização. Suas alterações foram preservadas.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Minha edição local" })).toBeVisible();
+  await expect(sync.getByRole("button", { name: "Tentar novamente" })).toBeHidden();
+  await expect(sync).not.toContainText("Há alterações aguardando sincronização.");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Minha edição local" })).toBeVisible();
+  await expect(page.getByText("Conflito de sincronização. Suas alterações foram preservadas.", { exact: true })).toBeVisible();
+  const { commands } = await readLocal(page);
+  expect(commands).toHaveLength(2);
+  expect(commands).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: "task.edit", state: "conflict" }),
+    expect.objectContaining({ type: "task.subtasks.replace", state: "pending" })
+  ]));
+  if (process.env.QUESTIFY_VISUAL_CAPTURE === "1") {
+    await page.screenshot({ path: "/tmp/opencode/questify-p08-conflict-desktop.png" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Minha edição local", exact: true }).click();
+    await page.screenshot({ path: "/tmp/opencode/questify-p08-conflict-mobile.png" });
+  }
+});
+
 test("desktop_day_filters_empty_is_read_only and archived tasks can be restored", async ({ page, context }) => {
   await holdTaskSync(context);
   await page.setViewportSize({ width: 1440, height: 900 });

@@ -249,14 +249,8 @@ export function hydrateTaskSnapshot(tasks: ServerTask[], expected: TaskSyncScope
   }, expected);
 }
 
-export function observeNewTaskCommands(namespace: string, added: () => void) {
-  let known = new Set<string>();
-  const subscription = liveQuery(() => db.outbox.where("namespace").equals(namespace).primaryKeys())
-    .subscribe(keys => {
-      const hasNewCommands = keys.some(key => !known.has(key));
-      known = new Set(keys);
-      if (hasNewCommands) added();
-    });
+export function observeTaskCommands(namespace: string, next: (commands: TaskIntention[]) => void) {
+  const subscription = liveQuery(() => db.outbox.where("namespace").equals(namespace).toArray()).subscribe(next);
   return () => subscription.unsubscribe();
 }
 

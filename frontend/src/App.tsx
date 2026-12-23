@@ -6,12 +6,14 @@ import {
 import { ApiFailure } from "./api";
 import { TaskWorkspace } from "./features/tasks/TaskWorkspace";
 import { TaskRewardHistory } from "./features/tasks/TaskRewardHistory";
-import { startTaskSync } from "./features/tasks/task-sync";
+import { startTaskSync, type TaskSyncReport } from "./features/tasks/task-sync";
 import { DesktopNavigation, ShellNavigation } from "./components/ShellNavigation";
 import type { DesktopTaskView } from "./features/tasks/task-navigation";
 import questifySymbol from "./brand/questify-symbol.svg";
 import pandaAvatar from "./brand/panda-curious.png";
 import "./App.css";
+
+const offlineRetainedStatus = "Sem conexão. Seus dados locais foram preservados.";
 
 export function App() {
   const [status, setStatus] = useState("Conectando…");
@@ -22,6 +24,8 @@ export function App() {
   const [initialized, setInitialized] = useState(false);
   const [desktopView, setDesktopView] = useState<DesktopTaskView>("trail");
   const [showingRewards, setShowingRewards] = useState(false);
+  const [taskSync, setTaskSync] = useState<TaskSyncReport | null>(null);
+  const retryTaskSync = useRef<(() => void) | null>(null);
   const rewardOpener = useRef<HTMLElement>(null);
   const profile = useRef<HTMLDialogElement>(null);
 
@@ -67,7 +71,7 @@ export function App() {
         if (!navigator.onLine && failure instanceof TypeError) {
           const selected = snapshot();
           setReady(Boolean(selected));
-          setStatus(selected ? "Sem conexão. Seus dados locais foram preservados." : "Sem conexão. Nenhum dado local será apagado.");
+          setStatus(selected ? offlineRetainedStatus : "Sem conexão. Nenhum dado local será apagado.");
         } else {
           setReady(false);
           setStatus(failure instanceof ApiFailure
@@ -80,7 +84,21 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (ready && namespace && currentScope()?.user_id) return startTaskSync(namespace);
+    if (!ready || !namespace || !currentScope()?.user_id) {
+      setTaskSync(null);
+      return;
+    }
+    const sync = startTaskSync(namespace, report => {
+      setTaskSync(report);
+      if (report.online && report.contactedServer) {
+        setStatus(previous => previous === offlineRetainedStatus ? "" : previous);
+      }
+    });
+    retryTaskSync.current = sync.retry;
+    return () => {
+      retryTaskSync.current = null;
+      sync.stop();
+    };
   }, [ready, namespace]);
 
   useLayoutEffect(() => {
@@ -186,7 +204,8 @@ export function App() {
         </section>}
         {ready && namespace && <>
           <div hidden={showingRewards}>
-            <TaskWorkspace key={namespace} desktopView={desktopView} onDesktopView={setDesktopView} onRewards={openRewards} />
+            <TaskWorkspace key={namespace} desktopView={desktopView} onDesktopView={setDesktopView} onRewards={openRewards}
+              syncReport={taskSync?.namespace === namespace ? taskSync : null} onRetrySync={() => retryTaskSync.current?.()} />
           </div>
           {showingRewards && <TaskRewardHistory key={namespace} onBack={() => setShowingRewards(false)} />}
         </>}

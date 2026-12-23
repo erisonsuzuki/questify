@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { categories, type LocalTask } from "./attributes";
 import { createTask, observeTasks } from "./repository";
 import { TaskPresentation } from "./TaskPresentation";
@@ -8,6 +8,8 @@ import { TaskEditor } from "./TaskEditor";
 import { TaskSubtasks } from "./TaskSubtasks";
 import { TaskCompletion, type CompletionResult } from "./TaskCompletion";
 import { TaskCompletionResult } from "./TaskCompletionResult";
+import { TaskSyncNotice, TaskSyncStatus } from "./TaskSyncStatus";
+import type { TaskSyncReport } from "./task-sync";
 import { nextTask, taskDateFormatter, visibleTasks, type DesktopTaskView, type TaskFilters } from "./task-navigation";
 import curiousPanda from "../../brand/panda-curious.png";
 import { DesktopTaskWorkspace } from "./DesktopTaskWorkspace";
@@ -20,8 +22,9 @@ function observeLayout(update: () => void) {
   return () => query.removeEventListener("change", update);
 }
 
-export function TaskWorkspace({ desktopView, onDesktopView, onRewards }: {
+export function TaskWorkspace({ desktopView, onDesktopView, onRewards, syncReport, onRetrySync }: {
   desktopView: DesktopTaskView; onDesktopView: (view: DesktopTaskView) => void; onRewards: () => void;
+  syncReport: TaskSyncReport | null; onRetrySync: () => void;
 }) {
   const desktop = useSyncExternalStore(observeLayout, () => window.matchMedia(desktopQuery).matches);
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -40,14 +43,14 @@ export function TaskWorkspace({ desktopView, onDesktopView, onRewards }: {
     return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
   }, []);
 
-  const props = { tasks, browserZone, now, readFailed };
+  const props = { tasks, browserZone, now, readFailed, syncNotice: <TaskSyncNotice report={syncReport} onRetry={onRetrySync} /> };
   return desktop ? <DesktopTaskWorkspace {...props} view={desktopView} onView={onDesktopView} />
     : <MobileTaskWorkspace {...props} onRewards={onRewards} />;
 }
 
-export type TaskWorkspaceData = { tasks: LocalTask[]; browserZone: string; now: number; readFailed: boolean };
+export type TaskWorkspaceData = { tasks: LocalTask[]; browserZone: string; now: number; readFailed: boolean; syncNotice: ReactNode };
 
-function MobileTaskWorkspace({ browserZone, tasks, now, readFailed, onRewards }: TaskWorkspaceData & { onRewards: () => void }) {
+function MobileTaskWorkspace({ browserZone, tasks, now, readFailed, onRewards, syncNotice }: TaskWorkspaceData & { onRewards: () => void }) {
   const [displayZone, setDisplayZone] = useState(browserZone);
   const [view, setView] = useState<"list" | "trail">("list");
   const [filters, setFilters] = useState<TaskFilters>({ query: "", category: "", date: "", status: "active" });
@@ -126,6 +129,7 @@ function MobileTaskWorkspace({ browserZone, tasks, now, readFailed, onRewards }:
     }}>{screen === "subtasks" ? "Voltar aos detalhes" : "Voltar para tarefas"}</button>}
     <h1 id="tasks-title" className="tasks-screen-title" tabIndex={-1}>{screen === "subtasks" ? "Microtarefas"
       : screen === "details" ? "Detalhes da tarefa" : creating ? "Nova tarefa" : view === "trail" ? "Trilha de tarefas" : "Minhas tarefas"}</h1>
+    {syncNotice}
     {!screen && <p>Tarefas salvas neste dispositivo.</p>}
     {!screen && !creating &&
       <button type="button" className="task-secondary" onClick={onRewards}>Histórico de recompensas</button>}
@@ -142,7 +146,10 @@ function MobileTaskWorkspace({ browserZone, tasks, now, readFailed, onRewards }:
       </>}
       <div id="task-subtask-screen" hidden={screen !== "subtasks"}>
         <TaskSubtasks task={selectedTask} />
-        {screen === "subtasks" && <TaskCompletion task={selectedTask} onResult={setCompletionResult} />}
+        {screen === "subtasks" && <>
+          <TaskSyncStatus status={selectedTask.sync_status} />
+          <TaskCompletion task={selectedTask} onResult={setCompletionResult} />
+        </>}
       </div>
     </div>}
     {completionResult && <TaskCompletionResult result={completionResult}

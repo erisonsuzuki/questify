@@ -20,7 +20,7 @@ export function TaskCompletion({ task, desktop = false, onResult }: {
   const finishing = task.status === "pending";
   const retry = Boolean(task.pending_completion_id);
   const needsConfirmation = !retry && finishing && Boolean(task.subtasks?.some(step => !step.completed));
-  if (task.archived_at) return null;
+  if (task.archived_at || task.sync_status === "conflict" || task.sync_status === "rejected") return null;
 
   async function apply(snapshot: LocalTask, allowOpenSteps: boolean) {
     if (running.current) return;
@@ -43,7 +43,6 @@ export function TaskCompletion({ task, desktop = false, onResult }: {
   }
 
   return <div className="task-completion">
-    {retry && <p role="status">Aguardando sincronização</p>}
     {error && <p role="alert">{error}</p>}
     <button type="button" ref={opener}
       className={finishing || retry ? "desktop-task-primary task-finish-button" : "task-secondary task-finish-button"}

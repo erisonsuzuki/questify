@@ -1,5 +1,6 @@
 import { categories, deadlineLabel, rewardPreview, type LocalTask } from "./attributes";
 import { TaskActions } from "./TaskActions";
+import { TaskSyncStatus } from "./TaskSyncStatus";
 import curiousPanda from "../../brand/panda-curious.png";
 
 export function TaskDetails({ task, zone, onSubtasks, onRemoved }: {
@@ -24,8 +25,7 @@ export function TaskDetails({ task, zone, onSubtasks, onRemoved }: {
             {task.reward ? "Recompensa recebida" : rewardPreview(task.category)}
           </dd></div>
         </dl>
-        {task.sync_status === "pending" && !task.pending_completion_id &&
-          <p className="task-row-meta">Aguardando sincronização</p>}
+        <TaskSyncStatus status={task.sync_status} />
       </section>
       {next && <aside className="task-next-step">
         <h2>Próxima pequena ação</h2>

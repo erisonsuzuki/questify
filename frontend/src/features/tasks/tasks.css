@@ -39,6 +39,29 @@
 .task-form button { width: 100%; }
 .task-form button:disabled { cursor: wait; }
 
+.task-sync-status { color: var(--q-muted); font-size: .875rem; margin-block: var(--q-space-2) 0; }
+.task-sync-status[data-sync="synced"] { color: var(--q-success); }
+.task-sync-status:is([data-sync="rejected"], [data-sync="conflict"]) {
+  border-inline-start: 2px solid var(--q-warning);
+  color: var(--q-ink);
+  padding-inline-start: var(--q-space-2);
+}
+.task-sync-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--q-space-2);
+  margin-block: var(--q-space-2) var(--q-space-3);
+  padding: var(--q-space-2) var(--q-space-3);
+  border: 1px solid var(--q-border);
+  border-radius: var(--q-radius-sm);
+  background: var(--q-cream);
+  color: var(--q-ink);
+  font-size: .875rem;
+}
+.task-sync-notice p { margin: 0; }
+
 .reward-preview {
   margin: var(--q-space-3) 0 0;
   padding: var(--q-space-3);

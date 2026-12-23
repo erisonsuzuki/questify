@@ -6,6 +6,7 @@ import { TaskEditor } from "./TaskEditor";
 import { TaskSubtasks } from "./TaskSubtasks";
 import { TaskCompletion, type CompletionResult } from "./TaskCompletion";
 import { TaskCompletionResult } from "./TaskCompletionResult";
+import { taskSyncLabel, TaskSyncStatus } from "./TaskSyncStatus";
 import { categoryIcons, TaskIcon } from "./TaskIcon";
 import {
   nextTask, taskDateFormatter, taskDisplayStatus, taskTrailDate, visibleTasks, type DesktopTaskView, type TaskFilters
@@ -38,7 +39,7 @@ function shiftDay(day: string, direction: number) {
   return /^\d{4}-\d{2}-\d{2}$/.test(shifted) && !shifted.startsWith("0000") ? shifted : day;
 }
 
-export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, view, onView }: TaskWorkspaceData & {
+export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, syncNotice, view, onView }: TaskWorkspaceData & {
   view: DesktopTaskView; onView: (view: DesktopTaskView) => void;
 }) {
   const [zone, setZone] = useState(browserZone);
@@ -134,6 +135,7 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, view
             : statusLabels[status]}
           {!map && ` · ${categories[task.category]}`}
           {status !== "completed" && steps.length > 0 && ` · ${steps.filter(step => step.completed).length}/${steps.length} passos`}
+          <span className={map ? "desktop-sr-only" : undefined}>{` · ${taskSyncLabel(task.sync_status, true)}`}</span>
         </small>
       </span>
       {map && selected?.id === task.id && <img className="desktop-node-panda" src={trailPanda} alt="" />}
@@ -159,6 +161,7 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, view
       {!notice && "Tarefas salvas neste dispositivo."}
       <span role="status">{notice}</span>
     </p>
+    {syncNotice}
     {readFailed && <p role="alert">Não foi possível ler seus dados locais. Nenhum dado será apagado.</p>}
     <div className="desktop-task-controls">
     <div className="desktop-day-controls" role="group" aria-label="Dia da trilha">
@@ -253,6 +256,7 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, view
         <p className="reward-preview"><TaskIcon name="star" />
           <span>{selected.reward ? "Recompensa recebida" : rewardPreview(selected.category)}</span>
         </p>
+        <TaskSyncStatus status={selected.sync_status} />
         <TaskCompletion task={selected} desktop onResult={result => {
           setNotice("");
           setCompletionResult(result);
@@ -308,7 +312,7 @@ export function DesktopTaskWorkspace({ tasks, browserZone, now, readFailed, view
             }
             setFilters({ query: "", category: "", date: "", status: "active" });
             chooseTask(task.id);
-            setNotice("Tarefa salva neste dispositivo. Aguardando sincronização.");
+             setNotice("Tarefa salva neste dispositivo.");
           } finally { saving.current = false; }
         }} onCancel={() => dialog.current?.close()} onSaved={() => dialog.current?.close()} />
     </dialog>}

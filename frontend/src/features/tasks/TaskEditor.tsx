@@ -116,7 +116,7 @@ export function TaskEditor({ browserZone, initial, persist, onCancel, onSaved, d
       if (initial || desktop) onSaved?.();
       else {
         setTitle(""); setDescription("");
-        setMessage("Tarefa salva neste dispositivo. Aguardando sincronização.");
+        setMessage("Tarefa salva neste dispositivo.");
         titleInput.current?.focus();
       }
     } catch (failure) {
