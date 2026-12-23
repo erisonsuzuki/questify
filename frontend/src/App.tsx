@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  beginGuest, beginLocalGuest, currentScope, logoutEmptyFoundation,
+  beginGuest, beginLocalGuest, currentScope, identityGeneration, logoutEmptyFoundation,
   observeIdentity, refreshIdentity, restoreLocalScope
 } from "./boundary";
 import { ApiFailure } from "./api";
+import { GuestHandoff } from "./features/identity/GuestHandoff";
+import type { TaskSyncScope } from "./features/tasks/repository";
 import { TaskWorkspace } from "./features/tasks/TaskWorkspace";
+import { TaskIcon } from "./features/tasks/TaskIcon";
 import { TaskRewardHistory } from "./features/tasks/TaskRewardHistory";
 import { startTaskSync, type TaskSyncReport } from "./features/tasks/task-sync";
 import { DesktopNavigation, ShellNavigation } from "./components/ShellNavigation";
@@ -25,6 +28,7 @@ export function App() {
   const [desktopView, setDesktopView] = useState<DesktopTaskView>("trail");
   const [showingRewards, setShowingRewards] = useState(false);
   const [taskSync, setTaskSync] = useState<TaskSyncReport | null>(null);
+  const [guestExport, setGuestExport] = useState<TaskSyncScope | null>(null);
   const retryTaskSync = useRef<(() => void) | null>(null);
   const rewardOpener = useRef<HTMLElement>(null);
   const profile = useRef<HTMLDialogElement>(null);
@@ -41,6 +45,8 @@ export function App() {
     const stop = observeIdentity(() => {
       if (!live) return;
       const value = snapshot();
+      setGuestExport(previous => previous?.namespace === value?.namespace &&
+        previous?.generation === identityGeneration() ? previous : null);
       if (!value) {
         rewardOpener.current = null;
         setShowingRewards(false);
@@ -173,17 +179,31 @@ export function App() {
         </div>
       </header>
       <ShellNavigation tasksAvailable={tasksAvailable} onProfile={openProfile} onTasks={() => openTaskView()} />
-      <dialog ref={profile} className="profile-dialog" aria-labelledby="profile-title">
-        <h2 id="profile-title">Sua sessão</h2>
-        {!canLeave && <p>Nenhuma sessão disponível para encerrar.</p>}
-        <div className="session-actions">
-          <button type="button" className="profile-close" onClick={() => profile.current?.close()}>Fechar</button>
-          {canLeave && <button type="button" onClick={() => {
-            profile.current?.close();
-            void leave();
-          }}>Sair</button>}
+      <dialog ref={profile} className="profile-dialog session-dialog" aria-labelledby="profile-title">
+        <div className="session-dialog-header">
+          <div>
+            <h2 id="profile-title">Sua sessão</h2>
+            {canLeave && <p>{local ? "Modo local" : "Modo convidado"}</p>}
+          </div>
+          <button type="button" className="profile-close session-dialog-close" aria-label="Fechar"
+            onClick={() => profile.current?.close()}><TaskIcon name="close" /></button>
         </div>
+        {canLeave ? <>
+          <div className="session-dialog-export">
+            <p id="profile-export-description">Baixe uma cópia das suas tarefas e alterações salvas neste dispositivo.</p>
+            <button type="button" aria-haspopup="dialog" aria-describedby="profile-export-description" onClick={() => {
+              if (namespace) setGuestExport({ namespace, generation: identityGeneration() });
+            }}>Exportar dados de convidado</button>
+          </div>
+          <footer className="session-dialog-footer">
+            <button type="button" className="profile-close" onClick={() => {
+              profile.current?.close();
+              void leave();
+            }}>Sair</button>
+          </footer>
+        </> : <p>Nenhuma sessão disponível para encerrar.</p>}
       </dialog>
+      {guestExport && <GuestHandoff scope={guestExport} onClose={() => setGuestExport(null)} />}
       <main id="conteudo" className="app-main">
         {!tasksAvailable && <div className="page-heading"><h1>Um passo de cada vez.</h1></div>}
         {(!tasksAvailable || status) && <section id="jornada" aria-labelledby="foundation-title"

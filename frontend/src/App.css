@@ -44,6 +44,28 @@
 .profile-dialog::backdrop { background: rgb(19 44 36 / 53%); backdrop-filter: blur(3px); }
 .profile-dialog .session-actions { justify-content: flex-end; }
 .profile-close { border-color: var(--q-border); background: var(--q-background); color: var(--q-forest-deep); }
+.session-dialog[open] { display: grid; gap: var(--q-space-4); }
+.session-dialog-header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--q-space-3); }
+.session-dialog-header h2 { font: 600 1.5rem/1.25 var(--q-font-display); margin-bottom: 0; }
+.session-dialog p { margin-bottom: 0; color: var(--q-muted); font-size: .9375rem; }
+.session-dialog-header p { margin-top: var(--q-space-1); }
+.session-dialog-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--q-control-size);
+  padding: 0;
+}
+.session-dialog-export { display: grid; gap: var(--q-space-3); }
+.session-dialog-export button { overflow-wrap: anywhere; }
+.session-dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--q-border);
+  padding-top: var(--q-space-3);
+}
+.guest-handoff[open], .guest-export-file { display: grid; gap: var(--q-space-3); }
+.guest-export-file input { min-width: 0; max-width: 100%; }
 .session-card-compact {
   display: flex;
   flex-wrap: wrap;
